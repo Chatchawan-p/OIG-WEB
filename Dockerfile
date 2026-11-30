@@ -9,7 +9,10 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/oig-api
 FROM gcr.io/distroless/static-debian12:nonroot
 WORKDIR /app
 COPY --from=build /out/oig-api /oig-api
-COPY --chown=nonroot:nonroot data/evidence /app/data/evidence
+# The API serves index.html from its working directory at "/".
+COPY --chown=nonroot:nonroot index.html /app/index.html
+# Evidence is runtime data. Mount a persistent volume here; it is never baked into the image.
+COPY --chown=nonroot:nonroot data/evidence/.gitkeep /app/data/evidence/.gitkeep
 EXPOSE 8080
 USER nonroot:nonroot
 ENTRYPOINT ["/oig-api"]

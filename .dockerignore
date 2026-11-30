@@ -1,5 +1,7 @@
 .git
 .env
+.env.*
 bin
 coverage.out
-
+data/evidence/*
+!data/evidence/.gitkeep
