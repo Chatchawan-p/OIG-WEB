@@ -31,6 +31,9 @@ type PenaltyCommand struct {
 type PenaltyCreation struct {
 	Penalty      model.Penalty
 	PenaltyCount int
+	// Suspended is true when the penalty ordered a suspension and the member was
+	// moved to พักราชการ as part of this request.
+	Suspended bool
 }
 
 type PenaltyPardon struct {
@@ -66,7 +69,9 @@ func (s *PenaltyService) ListTypes(ctx context.Context, actor model.User) ([]mod
 	return s.repo.ListPenaltyTypes(ctx)
 }
 
-func (s *PenaltyService) CreateType(ctx context.Context, actor model.User, name, legacyID string) (model.PenaltyType, error) {
+// CreateType adds a penalty type. When behavior is nil the legacy name-based behavior is
+// recorded explicitly, so the type no longer depends on its name afterwards.
+func (s *PenaltyService) CreateType(ctx context.Context, actor model.User, name, legacyID string, behavior *model.PenaltyBehavior) (model.PenaltyType, error) {
 	if !s.policy.Can(actor.Role, authz.WritePenaltyTypes) {
 		return model.PenaltyType{}, apperror.ErrForbidden
 	}
@@ -87,8 +92,12 @@ func (s *PenaltyService) CreateType(ctx context.Context, actor model.User, name,
 		return model.PenaltyType{}, err
 	}
 	now := s.now()
-	penaltyType := model.PenaltyType{TypeID: typeID, LegacyID: legacyID, Name: name, CreatedAt: now, CreatedBy: actor.UserID}
-	audit, err := newAudit(actor, "penalty_type.created", "penalty_type", typeID, "created penalty type "+name, now)
+	chosen := model.InferBehavior(name)
+	if behavior != nil {
+		chosen = *behavior
+	}
+	penaltyType := model.PenaltyType{TypeID: typeID, LegacyID: legacyID, Name: name, Behavior: chosen, BehaviorSet: true, CreatedAt: now, CreatedBy: actor.UserID}
+	audit, err := newAudit(actor, "penalty_type.created", "penalty_type", typeID, "เพิ่มประเภทบทลงโทษ: "+name, now)
 	if err != nil {
 		return model.PenaltyType{}, err
 	}
@@ -98,12 +107,26 @@ func (s *PenaltyService) CreateType(ctx context.Context, actor model.User, name,
 	return penaltyType, nil
 }
 
+// UpdateTypeBehavior changes how a penalty type behaves for penalties recorded from now on.
+// Existing penalties keep the flags they were created with.
+func (s *PenaltyService) UpdateTypeBehavior(ctx context.Context, actor model.User, typeID string, behavior model.PenaltyBehavior) (model.PenaltyType, error) {
+	if !s.policy.Can(actor.Role, authz.WritePenaltyTypes) {
+		return model.PenaltyType{}, apperror.ErrForbidden
+	}
+	now := s.now()
+	audit, err := newAudit(actor, "penalty_type.updated", "penalty_type", typeID, "แก้ไขเงื่อนไขประเภทบทลงโทษ (ID: "+typeID+")", now)
+	if err != nil {
+		return model.PenaltyType{}, err
+	}
+	return s.repo.UpdatePenaltyTypeBehaviorWithAudit(ctx, typeID, behavior, audit)
+}
+
 func (s *PenaltyService) DeleteType(ctx context.Context, actor model.User, typeID string) error {
 	if !s.policy.Can(actor.Role, authz.WritePenaltyTypes) {
 		return apperror.ErrForbidden
 	}
 	now := s.now()
-	audit, err := newAudit(actor, "penalty_type.deleted", "penalty_type", typeID, "deleted unreferenced penalty type", now)
+	audit, err := newAudit(actor, "penalty_type.deleted", "penalty_type", typeID, "ลบประเภทบทลงโทษ (ID: "+typeID+")", now)
 	if err != nil {
 		return err
 	}
@@ -242,6 +265,10 @@ func (s *PenaltyService) Create(ctx context.Context, actor model.User, command P
 			resolved[penaltyType.LegacyID] = penaltyType
 		}
 	}
+	var flags struct {
+		requiresFine bool
+		snapshot     model.PenaltyFlags
+	}
 	resolvedIDs := make([]string, 0, len(command.ActionTypeIDs))
 	orderedNames := make([]string, 0, len(command.ActionTypeIDs))
 	seenResolved := make(map[string]struct{}, len(command.ActionTypeIDs))
@@ -254,8 +281,17 @@ func (s *PenaltyService) Create(ctx context.Context, actor model.User, command P
 			continue
 		}
 		seenResolved[penaltyType.TypeID] = struct{}{}
+		behavior := penaltyType.EffectiveBehavior()
+		flags.requiresFine = flags.requiresFine || behavior.RequiresFine
+		flags.snapshot.CountsAsYellowCard = flags.snapshot.CountsAsYellowCard || behavior.CountsAsYellowCard
+		flags.snapshot.SeriousWarning = flags.snapshot.SeriousWarning || behavior.SeriousWarning
+		flags.snapshot.SuspendsMember = flags.snapshot.SuspendsMember || behavior.SuspendsMember
 		resolvedIDs = append(resolvedIDs, penaltyType.TypeID)
 		orderedNames = append(orderedNames, penaltyType.Name)
+	}
+
+	if flags.requiresFine && (command.FineAmount == nil || *command.FineAmount <= 0) {
+		return PenaltyCreation{}, &apperror.ValidationError{Details: []apperror.FieldError{{Field: "fineAmount", Message: "is required and must be greater than zero for fine penalties"}}}
 	}
 
 	stored, err := s.evidence.Save(ctx, command.EvidenceName, command.Evidence)
@@ -277,9 +313,9 @@ func (s *PenaltyService) Create(ctx context.Context, actor model.User, command P
 		PenaltyTypeIDs: resolvedIDs, PenaltyTypeNames: orderedNames, Reason: command.Reason,
 		DurationType: duration, DurationMonths: command.Months, StartsAt: startsAt, ExpiresAt: expiresAt,
 		EvidenceID: stored.ID, EvidencePath: stored.Path, EvidenceType: stored.ContentType, EvidenceName: stored.OriginalName,
-		FineAmount: command.FineAmount, CreatedBy: actor.UserID, CreatedAt: now,
+		FineAmount: command.FineAmount, Flags: &flags.snapshot, CreatedBy: actor.UserID, CreatedAt: now,
 	}
-	audit, err := newAudit(actor, "penalty.created", "penalty", penaltyID, fmt.Sprintf("created penalty for police ID %s", member.PoliceID), now)
+	audit, err := newAudit(actor, "penalty.created", "penalty", penaltyID, fmt.Sprintf("ลงโทษ %s (%s) เหตุผล: %s", member.PoliceID, strings.Join(orderedNames, " + "), shortText(command.Reason, 200)), now)
 	if err != nil {
 		return PenaltyCreation{}, err
 	}
@@ -288,7 +324,22 @@ func (s *PenaltyService) Create(ctx context.Context, actor model.User, command P
 		return PenaltyCreation{}, err
 	}
 	cleanupEvidence = false
-	return PenaltyCreation{Penalty: penalty, PenaltyCount: count}, nil
+	return PenaltyCreation{Penalty: penalty, PenaltyCount: count, Suspended: s.suspendIfOrdered(ctx, actor, member, penalty, now)}, nil
+}
+
+// suspendIfOrdered applies the legacy rule that a penalty containing พักราชการ moves
+// the member to พักราชการ. It never overrides a dismissal. The penalty is already
+// committed, so a failure here is reported through the result flag, not as an error.
+func (s *PenaltyService) suspendIfOrdered(ctx context.Context, actor model.User, member model.PoliceMember, penalty model.Penalty, now time.Time) bool {
+	if !penalty.IsSuspension() || member.EmploymentStatus != model.EmploymentActive {
+		return false
+	}
+	audit, err := newAudit(actor, "member.status_changed", "police_member", member.MemberID, fmt.Sprintf("ปรับสถานะ %s เป็น %s ตามบทลงโทษที่เลือก", member.PoliceID, model.EmploymentSuspended), now)
+	if err != nil {
+		return false
+	}
+	_, err = s.repo.UpdateMemberStatusWithAudit(ctx, member.MemberID, model.EmploymentSuspended, now, audit)
+	return err == nil
 }
 
 func (s *PenaltyService) Get(ctx context.Context, actor model.User, penaltyID string) (model.Penalty, error) {
@@ -306,15 +357,19 @@ func (s *PenaltyService) ListForMember(ctx context.Context, actor model.User, me
 }
 
 func (s *PenaltyService) Pardon(ctx context.Context, actor model.User, penaltyID, reason string) (PenaltyPardon, error) {
-	if !s.policy.Can(actor.Role, authz.WritePenalties) {
+	if !s.policy.Can(actor.Role, authz.PardonPenalties) {
 		return PenaltyPardon{}, apperror.ErrForbidden
 	}
 	reason = strings.TrimSpace(reason)
 	if reason == "" || len([]rune(reason)) > 1000 {
 		return PenaltyPardon{}, &apperror.ValidationError{Details: []apperror.FieldError{{Field: "reason", Message: "is required and must not exceed 1000 characters"}}}
 	}
+	target, err := s.repo.FindPenaltyByID(ctx, penaltyID)
+	if err != nil {
+		return PenaltyPardon{}, err
+	}
 	now := s.now()
-	audit, err := newAudit(actor, "penalty.pardoned", "penalty", penaltyID, "pardoned penalty: "+reason, now)
+	audit, err := newAudit(actor, "penalty.pardoned", "penalty", penaltyID, fmt.Sprintf("อภัยโทษ %s (%s) เหตุผล: %s", target.PoliceID, strings.Join(target.PenaltyTypeNames, " + "), shortText(reason, 200)), now)
 	if err != nil {
 		return PenaltyPardon{}, err
 	}
@@ -330,11 +385,13 @@ func (s *PenaltyService) Summary(ctx context.Context, actor model.User, policeID
 	if err != nil {
 		return model.PoliceMember{}, nil, err
 	}
-	count, err := s.repo.RecalculateMemberPenaltyCount(ctx, member.MemberID, s.now())
-	if err != nil {
+	if _, err := s.repo.RecalculateMemberPenaltyCount(ctx, member.MemberID, s.now()); err != nil {
 		return model.PoliceMember{}, nil, err
 	}
-	member.PenaltyCount = count
+	// Re-read so both stored counters (yellow cards and cumulative total) are fresh.
+	if member, err = s.repo.FindMemberByID(ctx, member.MemberID); err != nil {
+		return model.PoliceMember{}, nil, err
+	}
 	penalties, err := s.repo.ListMemberPenalties(ctx, member.MemberID)
 	return member, penalties, err
 }

@@ -65,12 +65,50 @@ func (h *PenaltyHandler) CreateType(c *gin.Context) {
 		response.FromError(c, validationError("body", "name is required"))
 		return
 	}
-	item, err := h.service.CreateType(c.Request.Context(), appmiddleware.MustActor(c), request.Name, request.LegacyID)
+	var behavior *model.PenaltyBehavior
+	if request.Behavior != nil {
+		behavior = behaviorFromDTO(*request.Behavior)
+	}
+	item, err := h.service.CreateType(c.Request.Context(), appmiddleware.MustActor(c), request.Name, request.LegacyID, behavior)
 	if err != nil {
 		response.FromError(c, err)
 		return
 	}
 	response.Success(c, http.StatusCreated, "create penalty type successfully", dto.PenaltyTypeFromModel(item))
+}
+
+// UpdatePenaltyType godoc
+// @Summary Change a penalty type's behavior (fine, duration, yellow card, serious warning, suspension)
+// @Description Applies to penalties recorded afterwards; existing penalties keep their original flags.
+// @Tags Penalty Types
+// @Security BearerAuth
+// @Accept json
+// @Produce json
+// @Param id path string true "Penalty type ID"
+// @Param request body dto.UpdatePenaltyTypeRequest true "Behavior"
+// @Success 200 {object} response.Envelope{data=dto.PenaltyType}
+// @Failure 403 {object} response.Envelope
+// @Failure 404 {object} response.Envelope
+// @Router /api/v1/penalty-types/{id} [patch]
+func (h *PenaltyHandler) UpdateType(c *gin.Context) {
+	var request dto.UpdatePenaltyTypeRequest
+	if err := c.ShouldBindJSON(&request); err != nil {
+		response.FromError(c, validationError("body", "behavior is required"))
+		return
+	}
+	item, err := h.service.UpdateTypeBehavior(c.Request.Context(), appmiddleware.MustActor(c), c.Param("id"), *behaviorFromDTO(request.Behavior))
+	if err != nil {
+		response.FromError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "update penalty type successfully", dto.PenaltyTypeFromModel(item))
+}
+
+func behaviorFromDTO(b dto.PenaltyBehavior) *model.PenaltyBehavior {
+	return &model.PenaltyBehavior{
+		RequiresFine: b.RequiresFine, HasDuration: b.HasDuration, CountsAsYellowCard: b.CountsAsYellowCard,
+		SeriousWarning: b.SeriousWarning, SuspendsMember: b.SuspendsMember,
+	}
 }
 
 // DeletePenaltyType godoc
@@ -164,7 +202,7 @@ func (h *PenaltyHandler) Create(c *gin.Context) {
 		response.FromError(c, err)
 		return
 	}
-	response.Success(c, http.StatusCreated, "create penalty successfully", dto.CreatePenaltyResult{PenaltyID: created.Penalty.PenaltyID, PenaltyCount: created.PenaltyCount, IsPermanent: created.Penalty.IsPermanent()})
+	response.Success(c, http.StatusCreated, "create penalty successfully", dto.CreatePenaltyResult{PenaltyID: created.Penalty.PenaltyID, PenaltyCount: created.PenaltyCount, IsPermanent: created.Penalty.IsPermanentDisciplinary(), Suspended: created.Suspended})
 }
 
 // GetPenalty godoc
@@ -224,10 +262,11 @@ func (h *PenaltyHandler) MemberSummary(c *gin.Context) {
 		response.FromError(c, err)
 		return
 	}
-	mapped := mapPenalties(penalties, h.clock())
+	now := h.clock()
+	mapped := mapPenalties(penalties, now)
 	permanent := false
-	for _, penalty := range mapped {
-		if penalty.IsActive && penalty.IsPermanent {
+	for _, penalty := range penalties {
+		if penalty.IsActive(now) && penalty.IsPermanentDisciplinary() {
 			permanent = true
 			break
 		}

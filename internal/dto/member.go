@@ -18,6 +18,7 @@ type BulkCreateMembersRequest struct {
 }
 
 type UpdateMemberRequest struct {
+	PoliceID      *string `json:"policeId,omitempty"`
 	Generation    *int    `json:"generation,omitempty" binding:"omitempty,min=1"`
 	Rank          *string `json:"rank,omitempty"`
 	MedicalPrefix *string `json:"medicalPrefix,omitempty"`
@@ -27,17 +28,20 @@ type UpdateMemberRequest struct {
 }
 
 type UpdateMemberStatusRequest struct {
-	EmploymentStatus string `json:"employmentStatus" binding:"required" example:"ปลดราชการ"`
+	EmploymentStatus string `json:"employmentStatus" binding:"required" enums:"รับราชการ,พักราชการ,ปลดราชการ" example:"พักราชการ"`
 }
 
 type Member struct {
-	ID               string    `json:"id"`
-	PoliceID         string    `json:"policeId"`
-	Generation       int       `json:"generation"`
-	Rank             string    `json:"rank,omitempty"`
-	MedicalPrefix    string    `json:"medicalPrefix,omitempty"`
-	FullName         string    `json:"fullName"`
-	PenaltyCount     int       `json:"penaltyCount"`
+	ID            string `json:"id"`
+	PoliceID      string `json:"policeId"`
+	Generation    int    `json:"generation"`
+	Rank          string `json:"rank,omitempty"`
+	MedicalPrefix string `json:"medicalPrefix,omitempty"`
+	FullName      string `json:"fullName"`
+	// PenaltyCount is the number of active yellow-card penalties.
+	PenaltyCount int `json:"penaltyCount"`
+	// TotalPenalties is the cumulative number of unpardoned penalties, expired included.
+	TotalPenalties   int       `json:"totalPenalties"`
 	EmploymentStatus string    `json:"employmentStatus"`
 	Department       string    `json:"department,omitempty"`
 	Unit             string    `json:"unit,omitempty"`

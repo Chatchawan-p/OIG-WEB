@@ -49,13 +49,14 @@ The API listens on `http://localhost:8080` by default.
 | GET | `/swagger/index.html` | Swagger UI when `SWAGGER_ENABLED=true` |
 | GET/POST | `/api/v1/auth/...` | Discord login, current user, logout/revocation |
 | GET/POST/PATCH/DELETE | `/api/v1/members...` | Member search, profile, bulk CRUD, status, disciplinary summary |
-| GET/POST/DELETE | `/api/v1/penalty-types...` | Penalty type management |
+| GET/POST/PATCH/DELETE | `/api/v1/penalty-types...` | Penalty types and their configurable behavior |
 | GET/POST | `/api/v1/penalties...` | Multipart penalty creation, details, pardon |
 | GET | `/api/v1/evidence/:id` | Authorized evidence image retrieval |
 | GET/POST/PATCH/DELETE | `/api/v1/penalty-rules...` | Penalty catalog |
-| GET/PATCH | `/api/v1/users...` | User list and hierarchical role changes |
+| GET/POST/PATCH | `/api/v1/users...` | User list, add by Discord ID, hierarchical role changes |
 | GET | `/api/v1/audit-logs` | Paginated immutable audit records |
-| GET | `/api/v1/metadata/departments` | Stored department options |
+| GET/POST/DELETE | `/api/v1/announcements...` | Home-board announcements (Owner writes) |
+| GET | `/api/v1/metadata/departments` | Default plus stored department options |
 
 Every JSON response uses the documented `{status,message,data}` or `{status,message,error}` envelope. Evidence retrieval returns image bytes. See [docs/api-contract.md](docs/api-contract.md) and generated Swagger for complete route schemas.
 
@@ -81,4 +82,4 @@ make verify    # test, vet, and build
 
 ## Current limitation
 
-The required `legacy/frontend.html` and `legacy/google-apps-script.js` sources were not present in the repository or its Git history. Confirmed compatibility observations therefore come from `index.html`; unverified legacy rules are explicitly marked in the mapping documents. The current frontend still uses the old Apps Script action transport and must apply the documented integration changes before it can call this REST API.
+The Apps Script source was reviewed and its rules are recorded in [docs/legacy-migration.md](docs/legacy-migration.md), including the deliberate deviations. The script is not committed because it embeds a Discord client secret and production identifiers; commit a redacted copy as `legacy/google-apps-script.js` and rotate that secret. The Sheets exports were imported into `oig_dev` with `cmd/import-legacy` (see [docs/legacy-migration.md](docs/legacy-migration.md#legacy-data-import-tool-cmdimport-legacy)); keep the CSV files outside the repository. `index.html` still lacks an announcements board and must apply the documented integration changes.

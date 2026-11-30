@@ -19,6 +19,14 @@ const (
 	ReadAudit         Action = "audit:read"
 	ReadMetadata      Action = "metadata:read"
 	ReadEvidence      Action = "evidence:read"
+
+	// PardonPenalties and DeleteMembers are limited to Owner/Admin, matching the
+	// legacy UI, which only rendered those controls for those two roles.
+	PardonPenalties Action = "penalties:pardon"
+	DeleteMembers   Action = "members:delete"
+	// Announcements are readable by every authorized role; only Owner may write.
+	ReadAnnouncements  Action = "announcements:read"
+	WriteAnnouncements Action = "announcements:write"
 )
 
 type Policy struct {
@@ -26,7 +34,7 @@ type Policy struct {
 }
 
 func New() *Policy {
-	allOperational := []Action{ReadMembers, WriteMembers, ReadPenalties, WritePenalties, ReadPenaltyTypes, ReadCatalog, ReadUsers, ReadAudit, ReadMetadata, ReadEvidence}
+	allOperational := []Action{ReadMembers, WriteMembers, ReadPenalties, WritePenalties, ReadPenaltyTypes, ReadCatalog, ReadUsers, ReadAudit, ReadMetadata, ReadEvidence, ReadAnnouncements}
 	permissions := map[model.Role]map[Action]struct{}{
 		model.RoleOwner:    {},
 		model.RoleScreener: {},
@@ -38,11 +46,12 @@ func New() *Policy {
 		permissions[model.RoleScreener][action] = struct{}{}
 		permissions[model.RoleAdmin][action] = struct{}{}
 	}
-	for _, action := range []Action{WritePenaltyTypes, WriteCatalog, WriteUserRoles} {
+	for _, action := range []Action{WritePenaltyTypes, WriteCatalog, WriteUserRoles, PardonPenalties, DeleteMembers, WriteAnnouncements} {
 		permissions[model.RoleOwner][action] = struct{}{}
 	}
-	permissions[model.RoleAdmin][WritePenaltyTypes] = struct{}{}
-	permissions[model.RoleAdmin][WriteCatalog] = struct{}{}
+	for _, action := range []Action{WritePenaltyTypes, WriteCatalog, PardonPenalties, DeleteMembers} {
+		permissions[model.RoleAdmin][action] = struct{}{}
+	}
 	permissions[model.RoleScreener][WriteUserRoles] = struct{}{}
 	return &Policy{permissions: permissions}
 }

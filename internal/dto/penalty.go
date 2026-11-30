@@ -2,15 +2,31 @@ package dto
 
 import "time"
 
-type PenaltyType struct {
-	ID       string `json:"id"`
-	LegacyID string `json:"legacyId,omitempty"`
-	Name     string `json:"name"`
+// PenaltyBehavior is the per-type configuration that drives the penalty form and rules.
+type PenaltyBehavior struct {
+	RequiresFine       bool `json:"requiresFine"`
+	HasDuration        bool `json:"hasDuration"`
+	CountsAsYellowCard bool `json:"countsAsYellowCard"`
+	SeriousWarning     bool `json:"seriousWarning"`
+	SuspendsMember     bool `json:"suspendsMember"`
 }
 
+type PenaltyType struct {
+	ID       string          `json:"id"`
+	LegacyID string          `json:"legacyId,omitempty"`
+	Name     string          `json:"name"`
+	Behavior PenaltyBehavior `json:"behavior"`
+}
+
+// CreatePenaltyTypeRequest: when behavior is omitted the legacy name-based defaults are stored.
 type CreatePenaltyTypeRequest struct {
-	Name     string `json:"name" binding:"required" example:"Written warning"`
-	LegacyID string `json:"legacyId,omitempty" example:"PT001"`
+	Name     string           `json:"name" binding:"required" example:"Written warning"`
+	LegacyID string           `json:"legacyId,omitempty" example:"PT001"`
+	Behavior *PenaltyBehavior `json:"behavior,omitempty"`
+}
+
+type UpdatePenaltyTypeRequest struct {
+	Behavior PenaltyBehavior `json:"behavior"`
 }
 
 type Penalty struct {
@@ -39,7 +55,10 @@ type Penalty struct {
 type CreatePenaltyResult struct {
 	PenaltyID    string `json:"penaltyId"`
 	PenaltyCount int    `json:"penaltyCount"`
-	IsPermanent  bool   `json:"isPermanent"`
+	// IsPermanent is true when a permanent yellow/red card was issued (serious warning).
+	IsPermanent bool `json:"isPermanent"`
+	// Suspended is true when the member was moved to พักราชการ by this penalty.
+	Suspended bool `json:"suspended"`
 }
 
 type PardonPenaltyRequest struct {

@@ -2,6 +2,7 @@
 package model
 
 import (
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -14,6 +15,22 @@ const (
 	RoleScreener Role = "Screener"
 	RoleAdmin    Role = "Admin"
 	RoleGuest    Role = "Guest"
+)
+
+// Employment statuses confirmed from the legacy Apps Script and UI.
+const (
+	EmploymentActive    = "รับราชการ"
+	EmploymentSuspended = "พักราชการ"
+	EmploymentDismissed = "ปลดราชการ"
+)
+
+// Penalty type name markers used by the legacy rules. Legacy code classifies a
+// penalty by substring matches on the action title, so the same markers apply here.
+const (
+	MarkerYellowCard = "ใบเหลือง"
+	MarkerRedCard    = "ใบแดง"
+	MarkerSuspension = "พักราชการ"
+	MarkerFine       = "เปรียบเทียบปรับ"
 )
 
 type User struct {
@@ -29,20 +46,23 @@ type User struct {
 }
 
 type PoliceMember struct {
-	ID               primitive.ObjectID `bson:"_id,omitempty"`
-	MemberID         string             `bson:"member_id"`
-	PoliceID         string             `bson:"police_id"`
-	Generation       int                `bson:"generation"`
-	Rank             string             `bson:"rank,omitempty"`
-	MedicalPrefix    string             `bson:"medical_prefix,omitempty"`
-	FullName         string             `bson:"full_name"`
-	PenaltyCount     int                `bson:"penalty_count"`
-	EmploymentStatus string             `bson:"employment_status"`
-	Department       string             `bson:"department,omitempty"`
-	Unit             string             `bson:"unit,omitempty"`
-	CreatedAt        time.Time          `bson:"created_at"`
-	UpdatedAt        time.Time          `bson:"updated_at"`
-	DeletedAt        *time.Time         `bson:"deleted_at,omitempty"`
+	ID            primitive.ObjectID `bson:"_id,omitempty"`
+	MemberID      string             `bson:"member_id"`
+	PoliceID      string             `bson:"police_id"`
+	Generation    int                `bson:"generation"`
+	Rank          string             `bson:"rank,omitempty"`
+	MedicalPrefix string             `bson:"medical_prefix,omitempty"`
+	FullName      string             `bson:"full_name"`
+	// PenaltyCount is the number of active (unpardoned, unexpired) yellow-card penalties.
+	PenaltyCount int `bson:"penalty_count"`
+	// TotalPenalties is the number of unpardoned penalties, including expired ones.
+	TotalPenalties   int        `bson:"total_penalties"`
+	EmploymentStatus string     `bson:"employment_status"`
+	Department       string     `bson:"department,omitempty"`
+	Unit             string     `bson:"unit,omitempty"`
+	CreatedAt        time.Time  `bson:"created_at"`
+	UpdatedAt        time.Time  `bson:"updated_at"`
+	DeletedAt        *time.Time `bson:"deleted_at,omitempty"`
 }
 
 type NameHistory struct {
@@ -81,12 +101,16 @@ type Penalty struct {
 	EvidencePath     string             `bson:"evidence_path,omitempty"`
 	EvidenceType     string             `bson:"evidence_type,omitempty"`
 	EvidenceName     string             `bson:"evidence_name,omitempty"`
-	FineAmount       *int64             `bson:"fine_amount,omitempty"`
-	CreatedBy        string             `bson:"created_by"`
-	CreatedAt        time.Time          `bson:"created_at"`
-	PardonedAt       *time.Time         `bson:"pardoned_at,omitempty"`
-	PardonedBy       string             `bson:"pardoned_by,omitempty"`
-	PardonReason     string             `bson:"pardon_reason,omitempty"`
+	// LegacyEvidenceURL is an external https image link carried over from the legacy sheet.
+	// Penalties created by this API never set it; they use EvidenceID instead.
+	LegacyEvidenceURL string        `bson:"legacy_evidence_url,omitempty"`
+	FineAmount        *int64        `bson:"fine_amount,omitempty"`
+	Flags             *PenaltyFlags `bson:"flags,omitempty"`
+	CreatedBy         string        `bson:"created_by"`
+	CreatedAt         time.Time     `bson:"created_at"`
+	PardonedAt        *time.Time    `bson:"pardoned_at,omitempty"`
+	PardonedBy        string        `bson:"pardoned_by,omitempty"`
+	PardonReason      string        `bson:"pardon_reason,omitempty"`
 }
 
 func (p Penalty) IsPermanent() bool { return p.DurationType == DurationPermanent }
@@ -104,13 +128,106 @@ func (p Penalty) IsActive(at time.Time) bool {
 	return p.ExpiresAt != nil && at.Before(*p.ExpiresAt)
 }
 
+func (p Penalty) hasMarker(markers ...string) bool {
+	for _, name := range p.PenaltyTypeNames {
+		for _, marker := range markers {
+			if strings.Contains(name, marker) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// IsYellowCard reports whether the penalty counts as a yellow card. Penalties created with
+// configurable penalty types carry a snapshot of the flags; older ones fall back to the
+// legacy name markers.
+func (p Penalty) IsYellowCard() bool {
+	if p.Flags != nil {
+		return p.Flags.CountsAsYellowCard
+	}
+	return p.hasMarker(MarkerYellowCard)
+}
+
+// IsActiveYellowCard reports whether the penalty currently counts as a yellow card.
+func (p Penalty) IsActiveYellowCard(at time.Time) bool { return p.IsYellowCard() && p.IsActive(at) }
+
+// CountsTowardTotal reports whether the penalty is included in the member's
+// cumulative total. Legacy counts every unpardoned penalty, even expired ones.
+func (p Penalty) CountsTowardTotal() bool { return p.PardonedAt == nil }
+
+// IsPermanentDisciplinary reports an active-for-warning permanent yellow/red card.
+func (p Penalty) IsPermanentDisciplinary() bool {
+	if p.Flags != nil {
+		return p.IsPermanent() && p.Flags.SeriousWarning
+	}
+	return p.IsPermanent() && p.hasMarker(MarkerYellowCard, MarkerRedCard)
+}
+
+// IsSuspension reports whether the penalty orders suspension from duty.
+func (p Penalty) IsSuspension() bool {
+	if p.Flags != nil {
+		return p.Flags.SuspendsMember
+	}
+	return p.hasMarker(MarkerSuspension)
+}
+
+// PenaltyBehavior is what an administrator configures per penalty type. It replaces the
+// legacy rule of recognising behavior from words inside the type's name.
+type PenaltyBehavior struct {
+	// RequiresFine asks for a fine amount when the type is selected.
+	RequiresFine bool `bson:"requires_fine"`
+	// HasDuration asks for a duration (permanent, months, or date range).
+	HasDuration bool `bson:"has_duration"`
+	// CountsAsYellowCard counts the penalty toward the member's active yellow cards.
+	CountsAsYellowCard bool `bson:"counts_as_yellow_card"`
+	// SeriousWarning raises the serious-discipline warning when the penalty is permanent.
+	SeriousWarning bool `bson:"serious_warning"`
+	// SuspendsMember moves an active member to พักราชการ when the penalty is recorded.
+	SuspendsMember bool `bson:"suspends_member"`
+}
+
+// PenaltyFlags is the snapshot of the behavior a penalty was created with, so later changes
+// to a type's configuration never rewrite history.
+type PenaltyFlags struct {
+	CountsAsYellowCard bool `bson:"counts_as_yellow_card"`
+	SeriousWarning     bool `bson:"serious_warning"`
+	SuspendsMember     bool `bson:"suspends_member"`
+}
+
 type PenaltyType struct {
-	ID        primitive.ObjectID `bson:"_id,omitempty"`
-	TypeID    string             `bson:"type_id"`
-	LegacyID  string             `bson:"legacy_id,omitempty"`
-	Name      string             `bson:"name"`
-	CreatedAt time.Time          `bson:"created_at"`
-	CreatedBy string             `bson:"created_by"`
+	ID       primitive.ObjectID `bson:"_id,omitempty"`
+	TypeID   string             `bson:"type_id"`
+	LegacyID string             `bson:"legacy_id,omitempty"`
+	Name     string             `bson:"name"`
+	// Behavior is only authoritative when BehaviorSet is true; types created before the
+	// configuration existed infer their behavior from the name as the legacy system did.
+	Behavior    PenaltyBehavior `bson:"behavior"`
+	BehaviorSet bool            `bson:"behavior_set"`
+	CreatedAt   time.Time       `bson:"created_at"`
+	CreatedBy   string          `bson:"created_by"`
+}
+
+// InferBehavior reproduces the legacy name-based rules.
+func InferBehavior(name string) PenaltyBehavior {
+	yellow := strings.Contains(name, MarkerYellowCard)
+	red := strings.Contains(name, MarkerRedCard)
+	suspension := strings.Contains(name, MarkerSuspension)
+	return PenaltyBehavior{
+		RequiresFine:       strings.Contains(name, MarkerFine),
+		HasDuration:        yellow || red || suspension,
+		CountsAsYellowCard: yellow,
+		SeriousWarning:     yellow || red,
+		SuspendsMember:     suspension,
+	}
+}
+
+// EffectiveBehavior returns the configured behavior, or the legacy inference for old types.
+func (t PenaltyType) EffectiveBehavior() PenaltyBehavior {
+	if t.BehaviorSet {
+		return t.Behavior
+	}
+	return InferBehavior(t.Name)
 }
 
 type PenaltyRule struct {
@@ -123,6 +240,19 @@ type PenaltyRule struct {
 	Description string             `bson:"description,omitempty"`
 	CreatedAt   time.Time          `bson:"created_at"`
 	UpdatedAt   time.Time          `bson:"updated_at"`
+}
+
+// Announcement is a news item shown on the home board. Only Owners publish them.
+type Announcement struct {
+	ID             primitive.ObjectID `bson:"_id,omitempty"`
+	AnnouncementID string             `bson:"announcement_id"`
+	Title          string             `bson:"title"`
+	Content        string             `bson:"content"`
+	ImageURLs      []string           `bson:"image_urls,omitempty"`
+	AuthorID       string             `bson:"author_id"`
+	AuthorName     string             `bson:"author_name"`
+	AuthorRole     Role               `bson:"author_role"`
+	CreatedAt      time.Time          `bson:"created_at"`
 }
 
 type AuditLog struct {

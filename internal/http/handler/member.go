@@ -29,7 +29,7 @@ func NewMemberHandler(service *service.MemberService) *MemberHandler {
 // @Param empFilter query string false "Employment status"
 // @Param discFilter query string false "Active penalty count: 0, 1, 2, or 3 for 3+"
 // @Param deptFilter query string false "Department"
-// @Param genRangeFilter query string false "Generation or inclusive min-max"
+// @Param genRangeFilter query string false "Generation, inclusive min-max, or open-ended min+ (e.g. 101+)"
 // @Param page query int false "Page" default(1)
 // @Param limit query int false "Limit" default(100) maximum(500)
 // @Success 200 {object} response.Envelope{data=dto.MemberList}
@@ -162,11 +162,11 @@ func (h *MemberHandler) Update(c *gin.Context) {
 		response.FromError(c, validationError("body", "must be a valid member patch"))
 		return
 	}
-	if request.Generation == nil && request.Rank == nil && request.MedicalPrefix == nil && request.FullName == nil && request.Department == nil && request.Unit == nil {
+	if request.PoliceID == nil && request.Generation == nil && request.Rank == nil && request.MedicalPrefix == nil && request.FullName == nil && request.Department == nil && request.Unit == nil {
 		response.FromError(c, validationError("body", "must include at least one editable field"))
 		return
 	}
-	member, err := h.service.Update(c.Request.Context(), appmiddleware.MustActor(c), c.Param("id"), service.MemberPatch{Generation: request.Generation, Rank: request.Rank, MedicalPrefix: request.MedicalPrefix, FullName: request.FullName, Department: request.Department, Unit: request.Unit})
+	member, err := h.service.Update(c.Request.Context(), appmiddleware.MustActor(c), c.Param("id"), service.MemberPatch{PoliceID: request.PoliceID, Generation: request.Generation, Rank: request.Rank, MedicalPrefix: request.MedicalPrefix, FullName: request.FullName, Department: request.Department, Unit: request.Unit})
 	if err != nil {
 		response.FromError(c, err)
 		return

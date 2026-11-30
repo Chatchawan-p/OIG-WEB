@@ -32,6 +32,7 @@ type UserRepository interface {
 	UpdateUserRoleWithAudit(context.Context, string, model.Role, time.Time, model.AuditLog) (model.User, error)
 	UpdateUserDiscordIDWithAudit(context.Context, string, string, time.Time, model.AuditLog) (model.User, error)
 	IncrementTokenVersion(context.Context, string, time.Time) error
+	UpdateUserProfile(ctx context.Context, userID, displayName, avatarURL string, now time.Time) error
 	CreateUserWithAudit(context.Context, model.User, model.AuditLog) error
 	CountUsersByRoles(context.Context, ...model.Role) (int64, error)
 }
@@ -53,6 +54,7 @@ type PenaltyRepository interface {
 	FindPenaltyTypesByIdentifiers(context.Context, []string) ([]model.PenaltyType, error)
 	CreatePenaltyTypeWithAudit(context.Context, model.PenaltyType, model.AuditLog) error
 	DeletePenaltyTypeWithAudit(context.Context, string, model.AuditLog) error
+	UpdatePenaltyTypeBehaviorWithAudit(ctx context.Context, typeID string, behavior model.PenaltyBehavior, audit model.AuditLog) (model.PenaltyType, error)
 	CreatePenaltyWithAudit(context.Context, model.Penalty, model.AuditLog, time.Time) (int, error)
 	FindPenaltyByID(context.Context, string) (model.Penalty, error)
 	FindPenaltyByEvidenceID(context.Context, string) (model.Penalty, error)
@@ -73,6 +75,12 @@ type AuditRepository interface {
 	ListAuditLogs(context.Context, AuditFilter) ([]model.AuditLog, int64, error)
 }
 
+type AnnouncementRepository interface {
+	ListAnnouncements(context.Context, Page) ([]model.Announcement, int64, error)
+	CreateAnnouncementWithAudit(context.Context, model.Announcement, model.AuditLog) error
+	DeleteAnnouncementWithAudit(context.Context, string, model.AuditLog) error
+}
+
 type MetadataRepository interface {
 	ListDepartments(context.Context) ([]string, error)
 }
@@ -84,4 +92,5 @@ type Store interface {
 	CatalogRepository
 	AuditRepository
 	MetadataRepository
+	AnnouncementRepository
 }

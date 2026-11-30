@@ -22,6 +22,7 @@ type Store struct {
 	Rules     map[string]model.PenaltyRule
 	History   []model.NameHistory
 	Audits    []model.AuditLog
+	News      []model.Announcement
 }
 
 func New() *Store {
@@ -138,6 +139,18 @@ func (s *Store) IncrementTokenVersion(_ context.Context, userID string, now time
 	return nil
 }
 
+func (s *Store) UpdateUserProfile(_ context.Context, userID, displayName, avatarURL string, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	user, ok := s.Users[userID]
+	if !ok {
+		return apperror.ErrNotFound
+	}
+	user.DisplayName, user.AvatarURL, user.UpdatedAt = displayName, avatarURL, now
+	s.Users[userID] = user
+	return nil
+}
+
 func (s *Store) CreateUserWithAudit(_ context.Context, user model.User, audit model.AuditLog) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -182,7 +195,7 @@ func (s *Store) ListMembers(_ context.Context, filter repository.MemberFilter) (
 		if filter.GenerationMin != nil && member.Generation < *filter.GenerationMin || filter.GenerationMax != nil && member.Generation > *filter.GenerationMax {
 			continue
 		}
-		if query != "" && !strings.Contains(strings.ToLower(strings.Join([]string{member.PoliceID, member.FullName, member.Rank, member.MedicalPrefix, member.Department, member.Unit}, " ")), query) {
+		if query != "" && !strings.Contains(strings.ToLower(strings.Join([]string{member.PoliceID, member.FullName, member.Rank, member.MedicalPrefix, member.Department, member.Unit}, " ")), query) && !s.historyMatches(member.MemberID, query) {
 			continue
 		}
 		if filter.Discipline != "" {
@@ -203,6 +216,17 @@ func (s *Store) ListMembers(_ context.Context, filter repository.MemberFilter) (
 		return items[i].MemberID < items[j].MemberID
 	})
 	return paginate(items, filter.Page), int64(len(items)), nil
+}
+
+// historyMatches reports whether a previous or current name in the member's name
+// history contains the lower-cased query (legacy roster search covered old names).
+func (s *Store) historyMatches(memberID, query string) bool {
+	for _, item := range s.History {
+		if item.MemberID == memberID && (strings.Contains(strings.ToLower(item.OldName), query) || strings.Contains(strings.ToLower(item.NewName), query)) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Store) FindMemberByID(_ context.Context, memberID string) (model.PoliceMember, error) {
@@ -269,9 +293,28 @@ func (s *Store) BulkCreateMembersWithAudit(_ context.Context, members []model.Po
 func (s *Store) UpdateMemberWithHistoryAndAudit(_ context.Context, member model.PoliceMember, history *model.NameHistory, audit model.AuditLog) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.Members[member.MemberID]; !ok {
+	existing, ok := s.Members[member.MemberID]
+	if !ok || existing.DeletedAt != nil {
 		return apperror.ErrNotFound
 	}
+	if existing.PoliceID != member.PoliceID {
+		if s.policeIDExists(member.PoliceID, member.MemberID) {
+			return apperror.ErrConflict
+		}
+		for id, penalty := range s.Penalties {
+			if penalty.MemberID == member.MemberID {
+				penalty.PoliceID = member.PoliceID
+				s.Penalties[id] = penalty
+			}
+		}
+		for i := range s.History {
+			if s.History[i].MemberID == member.MemberID {
+				s.History[i].PoliceID = member.PoliceID
+			}
+		}
+	}
+	// Penalty counters are owned by the penalty workflow, never by profile edits.
+	member.PenaltyCount, member.TotalPenalties = existing.PenaltyCount, existing.TotalPenalties
 	s.Members[member.MemberID] = member
 	if history != nil {
 		s.History = append(s.History, *history)
@@ -361,6 +404,19 @@ func (s *Store) CreatePenaltyTypeWithAudit(_ context.Context, item model.Penalty
 	return nil
 }
 
+func (s *Store) UpdatePenaltyTypeBehaviorWithAudit(_ context.Context, typeID string, behavior model.PenaltyBehavior, audit model.AuditLog) (model.PenaltyType, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	item, ok := s.Types[typeID]
+	if !ok {
+		return model.PenaltyType{}, apperror.ErrNotFound
+	}
+	item.Behavior, item.BehaviorSet = behavior, true
+	s.Types[typeID] = item
+	s.Audits = append(s.Audits, audit)
+	return item, nil
+}
+
 func (s *Store) DeletePenaltyTypeWithAudit(_ context.Context, typeID string, audit model.AuditLog) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -379,14 +435,21 @@ func (s *Store) DeletePenaltyTypeWithAudit(_ context.Context, typeID string, aud
 	return nil
 }
 
-func (s *Store) activeCount(memberID string, now time.Time) int {
-	count := 0
+// counts returns the active yellow-card count and the cumulative unpardoned total.
+func (s *Store) counts(memberID string, now time.Time) (int, int) {
+	yellow, total := 0, 0
 	for _, penalty := range s.Penalties {
-		if penalty.MemberID == memberID && penalty.IsActive(now) {
-			count++
+		if penalty.MemberID != memberID {
+			continue
+		}
+		if penalty.IsActiveYellowCard(now) {
+			yellow++
+		}
+		if penalty.CountsTowardTotal() {
+			total++
 		}
 	}
-	return count
+	return yellow, total
 }
 
 func (s *Store) CreatePenaltyWithAudit(_ context.Context, penalty model.Penalty, audit model.AuditLog, now time.Time) (int, error) {
@@ -400,8 +463,8 @@ func (s *Store) CreatePenaltyWithAudit(_ context.Context, penalty model.Penalty,
 		return 0, apperror.ErrNotFound
 	}
 	s.Penalties[penalty.PenaltyID] = penalty
-	count := s.activeCount(penalty.MemberID, now)
-	member.PenaltyCount, member.UpdatedAt = count, now
+	count, total := s.counts(penalty.MemberID, now)
+	member.PenaltyCount, member.TotalPenalties, member.UpdatedAt = count, total, now
 	s.Members[member.MemberID] = member
 	s.Audits = append(s.Audits, audit)
 	return count, nil
@@ -453,9 +516,9 @@ func (s *Store) PardonPenaltyWithAudit(_ context.Context, penaltyID, actorID, re
 	}
 	penalty.PardonedAt, penalty.PardonedBy, penalty.PardonReason = &now, actorID, reason
 	s.Penalties[penaltyID] = penalty
-	count := s.activeCount(penalty.MemberID, now)
+	count, total := s.counts(penalty.MemberID, now)
 	member := s.Members[penalty.MemberID]
-	member.PenaltyCount, member.UpdatedAt = count, now
+	member.PenaltyCount, member.TotalPenalties, member.UpdatedAt = count, total, now
 	s.Members[member.MemberID] = member
 	s.Audits = append(s.Audits, audit)
 	return penalty, count, nil
@@ -468,8 +531,8 @@ func (s *Store) RecalculateMemberPenaltyCount(_ context.Context, memberID string
 	if !ok || member.DeletedAt != nil {
 		return 0, apperror.ErrNotFound
 	}
-	count := s.activeCount(memberID, now)
-	member.PenaltyCount = count
+	count, total := s.counts(memberID, now)
+	member.PenaltyCount, member.TotalPenalties = count, total
 	s.Members[memberID] = member
 	return count, nil
 }
@@ -479,7 +542,7 @@ func (s *Store) RecalculateAllPenaltyCounts(_ context.Context, now time.Time) er
 	defer s.mu.Unlock()
 	for id, member := range s.Members {
 		if member.DeletedAt == nil {
-			member.PenaltyCount = s.activeCount(id, now)
+			member.PenaltyCount, member.TotalPenalties = s.counts(id, now)
 			s.Members[id] = member
 		}
 	}
@@ -560,6 +623,45 @@ func (s *Store) ListDepartments(_ context.Context) ([]string, error) {
 	}
 	sort.Strings(items)
 	return items, nil
+}
+
+func (s *Store) ListAnnouncements(_ context.Context, page repository.Page) ([]model.Announcement, int64, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	items := append([]model.Announcement(nil), s.News...)
+	sort.Slice(items, func(i, j int) bool {
+		if !items[i].CreatedAt.Equal(items[j].CreatedAt) {
+			return items[i].CreatedAt.After(items[j].CreatedAt)
+		}
+		return items[i].AnnouncementID > items[j].AnnouncementID
+	})
+	return paginate(items, page), int64(len(items)), nil
+}
+
+func (s *Store) CreateAnnouncementWithAudit(_ context.Context, item model.Announcement, audit model.AuditLog) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, existing := range s.News {
+		if existing.AnnouncementID == item.AnnouncementID {
+			return apperror.ErrConflict
+		}
+	}
+	s.News = append(s.News, item)
+	s.Audits = append(s.Audits, audit)
+	return nil
+}
+
+func (s *Store) DeleteAnnouncementWithAudit(_ context.Context, announcementID string, audit model.AuditLog) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, existing := range s.News {
+		if existing.AnnouncementID == announcementID {
+			s.News = append(s.News[:i], s.News[i+1:]...)
+			s.Audits = append(s.Audits, audit)
+			return nil
+		}
+	}
+	return apperror.ErrNotFound
 }
 
 func paginate[T any](items []T, page repository.Page) []T {

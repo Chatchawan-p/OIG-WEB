@@ -39,6 +39,14 @@ func parseGenerationRange(value string) (*int, *int, error) {
 	if value == "" {
 		return nil, nil, nil
 	}
+	// "101+" means generation 101 and above (the legacy filter's open-ended range).
+	if strings.HasSuffix(value, "+") {
+		min, err := strconv.Atoi(strings.TrimSpace(strings.TrimSuffix(value, "+")))
+		if err != nil || min < 1 {
+			return nil, nil, validationError("genRangeFilter", "must be a generation, min-max, or min+")
+		}
+		return &min, nil, nil
+	}
 	parts := strings.Split(value, "-")
 	if len(parts) > 2 {
 		return nil, nil, validationError("genRangeFilter", "must be a generation or min-max")

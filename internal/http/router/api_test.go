@@ -375,3 +375,98 @@ func TestRoleAuthorizationHierarchy(t *testing.T) {
 		t.Fatalf("expected 200 OK for Owner reading users, got %d (body: %s)", recOwner.Code, recOwner.Body.String())
 	}
 }
+
+func doJSON(router *gin.Engine, method, path, token, body string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(method, path, strings.NewReader(body))
+	request.Header.Set("Authorization", "Bearer "+token)
+	request.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+	return recorder
+}
+
+func TestAnnouncementRoutesAreOwnerWriteOnly(t *testing.T) {
+	body := `{"title":"Notice","content":"Body","imageUrls":["https://example.com/a.png"],"authorName":"spoofed","authorRole":"Owner"}`
+
+	owner, ownerToken := buildAPIRouter(t, model.RoleOwner)
+	created := doJSON(owner, http.MethodPost, "/api/v1/announcements", ownerToken, body)
+	if created.Code != http.StatusCreated || !strings.Contains(created.Body.String(), `"authorName":"Tester"`) {
+		t.Fatalf("owner create status = %d, body = %s", created.Code, created.Body.String())
+	}
+	listed := doJSON(owner, http.MethodGet, "/api/v1/announcements", ownerToken, "")
+	if listed.Code != http.StatusOK || !strings.Contains(listed.Body.String(), `"Notice"`) {
+		t.Fatalf("list status = %d, body = %s", listed.Code, listed.Body.String())
+	}
+
+	admin, adminToken := buildAPIRouter(t, model.RoleAdmin)
+	if got := doJSON(admin, http.MethodPost, "/api/v1/announcements", adminToken, body).Code; got != http.StatusForbidden {
+		t.Fatalf("admin create status = %d, want 403", got)
+	}
+	if got := doJSON(admin, http.MethodGet, "/api/v1/announcements", adminToken, "").Code; got != http.StatusOK {
+		t.Fatalf("admin list status = %d, want 200", got)
+	}
+	if got := doJSON(owner, http.MethodPost, "/api/v1/announcements", ownerToken, `{"title":"x","imageUrls":["javascript:alert(1)"]}`).Code; got != http.StatusBadRequest {
+		t.Fatalf("unsafe image status = %d, want 400", got)
+	}
+}
+
+func TestScreenerCannotDeleteMemberOrPardon(t *testing.T) {
+	router, token := buildAPIRouter(t, model.RoleScreener)
+	if got := doJSON(router, http.MethodDelete, "/api/v1/members/mem_1", token, "").Code; got != http.StatusForbidden {
+		t.Fatalf("screener delete member status = %d, want 403", got)
+	}
+	if got := doJSON(router, http.MethodPost, "/api/v1/penalties/pen_x/pardon", token, `{"reason":"r"}`).Code; got != http.StatusForbidden {
+		t.Fatalf("screener pardon status = %d, want 403", got)
+	}
+}
+
+func TestMemberPatchWithOnlyPoliceIDIsAccepted(t *testing.T) {
+	router, token := buildAPIRouter(t, model.RoleAdmin)
+	recorder := doJSON(router, http.MethodPatch, "/api/v1/members/mem_1", token, `{"policeId":"P-777"}`)
+	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"policeId":"P-777"`) {
+		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestUserCreationRoute(t *testing.T) {
+	body := `{"discordId":"123456789012345678","role":"Admin"}`
+	owner, ownerToken := buildAPIRouter(t, model.RoleOwner)
+	created := doJSON(owner, http.MethodPost, "/api/v1/users", ownerToken, body)
+	if created.Code != http.StatusCreated || !strings.Contains(created.Body.String(), `"role":"Admin"`) {
+		t.Fatalf("owner create status = %d, body = %s", created.Code, created.Body.String())
+	}
+	if got := doJSON(owner, http.MethodPost, "/api/v1/users", ownerToken, body).Code; got != http.StatusConflict {
+		t.Fatalf("duplicate status = %d, want 409", got)
+	}
+	if got := doJSON(owner, http.MethodPost, "/api/v1/users", ownerToken, `{"discordId":"1","role":"Admin"}`).Code; got != http.StatusBadRequest {
+		t.Fatalf("invalid ID status = %d, want 400", got)
+	}
+	admin, adminToken := buildAPIRouter(t, model.RoleAdmin)
+	if got := doJSON(admin, http.MethodPost, "/api/v1/users", adminToken, body).Code; got != http.StatusForbidden {
+		t.Fatalf("admin create status = %d, want 403", got)
+	}
+}
+
+func TestPenaltyTypeBehaviorRoutes(t *testing.T) {
+	router, token := buildAPIRouter(t, model.RoleAdmin)
+	created := doJSON(router, http.MethodPost, "/api/v1/penalty-types", token, `{"name":"ฝากขัง","behavior":{"hasDuration":true,"requiresFine":true}}`)
+	if created.Code != http.StatusCreated || !strings.Contains(created.Body.String(), `"requiresFine":true`) || !strings.Contains(created.Body.String(), `"countsAsYellowCard":false`) {
+		t.Fatalf("create status = %d, body = %s", created.Code, created.Body.String())
+	}
+	var payload struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	patched := doJSON(router, http.MethodPatch, "/api/v1/penalty-types/"+payload.Data.ID, token, `{"behavior":{"countsAsYellowCard":true}}`)
+	if patched.Code != http.StatusOK || !strings.Contains(patched.Body.String(), `"countsAsYellowCard":true`) || !strings.Contains(patched.Body.String(), `"requiresFine":false`) {
+		t.Fatalf("patch status = %d, body = %s", patched.Code, patched.Body.String())
+	}
+	screener, screenerToken := buildAPIRouter(t, model.RoleScreener)
+	if got := doJSON(screener, http.MethodPatch, "/api/v1/penalty-types/x", screenerToken, `{"behavior":{}}`).Code; got != http.StatusForbidden {
+		t.Fatalf("screener patch status = %d, want 403", got)
+	}
+}

@@ -36,3 +36,18 @@ func TestRoleHierarchy(t *testing.T) {
 		t.Fatal("Owner assignment must be out of band")
 	}
 }
+
+func TestLegacyRestrictedActions(t *testing.T) {
+	p := New()
+	for _, action := range []Action{PardonPenalties, DeleteMembers} {
+		if !p.Can(model.RoleOwner, action) || !p.Can(model.RoleAdmin, action) || p.Can(model.RoleScreener, action) || p.Can(model.RoleGuest, action) {
+			t.Fatalf("%s must be limited to Owner and Admin", action)
+		}
+	}
+	if !p.Can(model.RoleOwner, WriteAnnouncements) || p.Can(model.RoleAdmin, WriteAnnouncements) || p.Can(model.RoleScreener, WriteAnnouncements) {
+		t.Fatal("only Owner may write announcements")
+	}
+	if !p.Can(model.RoleScreener, ReadAnnouncements) || p.Can(model.RoleGuest, ReadAnnouncements) {
+		t.Fatal("authorized roles read announcements; Guest does not")
+	}
+}

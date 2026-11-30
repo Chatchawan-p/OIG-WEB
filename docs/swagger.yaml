@@ -1,5 +1,35 @@
 basePath: /
 definitions:
+  dto.Announcement:
+    properties:
+      authorId:
+        type: string
+      authorName:
+        type: string
+      authorRole:
+        type: string
+      content:
+        type: string
+      createdAt:
+        type: string
+      id:
+        type: string
+      imageUrls:
+        items:
+          type: string
+        type: array
+      title:
+        type: string
+    type: object
+  dto.AnnouncementList:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dto.Announcement'
+        type: array
+      pagination:
+        $ref: '#/definitions/dto.Pagination'
+    type: object
   dto.AuditLog:
     properties:
       action:
@@ -74,6 +104,23 @@ definitions:
     required:
     - members
     type: object
+  dto.CreateAnnouncementRequest:
+    properties:
+      content:
+        example: Details of the announcement
+        type: string
+      imageUrls:
+        example:
+        - https://example.com/image.png
+        items:
+          type: string
+        type: array
+      title:
+        example: Training schedule
+        type: string
+    required:
+    - title
+    type: object
   dto.CreateMemberRequest:
     properties:
       department:
@@ -109,14 +156,22 @@ definitions:
   dto.CreatePenaltyResult:
     properties:
       isPermanent:
+        description: IsPermanent is true when a permanent yellow/red card was issued
+          (serious warning).
         type: boolean
       penaltyCount:
         type: integer
       penaltyId:
         type: string
+      suspended:
+        description: Suspended is true when the member was moved to พักราชการ by this
+          penalty.
+        type: boolean
     type: object
   dto.CreatePenaltyTypeRequest:
     properties:
+      behavior:
+        $ref: '#/definitions/dto.PenaltyBehavior'
       legacyId:
         example: PT001
         type: string
@@ -125,6 +180,24 @@ definitions:
         type: string
     required:
     - name
+    type: object
+  dto.CreateUserRequest:
+    properties:
+      discordId:
+        example: "123456789012345678"
+        type: string
+      name:
+        example: Officer Name
+        type: string
+      role:
+        enum:
+        - Screener
+        - Admin
+        - Guest
+        type: string
+    required:
+    - discordId
+    - role
     type: object
   dto.Departments:
     properties:
@@ -150,11 +223,16 @@ definitions:
       medicalPrefix:
         type: string
       penaltyCount:
+        description: PenaltyCount is the number of active yellow-card penalties.
         type: integer
       policeId:
         type: string
       rank:
         type: string
+      totalPenalties:
+        description: TotalPenalties is the cumulative number of unpardoned penalties,
+          expired included.
+        type: integer
       unit:
         type: string
       updatedAt:
@@ -290,6 +368,19 @@ definitions:
       startDate:
         type: string
     type: object
+  dto.PenaltyBehavior:
+    properties:
+      countsAsYellowCard:
+        type: boolean
+      hasDuration:
+        type: boolean
+      requiresFine:
+        type: boolean
+      seriousWarning:
+        type: boolean
+      suspendsMember:
+        type: boolean
+    type: object
   dto.PenaltyRule:
     properties:
       category:
@@ -327,6 +418,8 @@ definitions:
     type: object
   dto.PenaltyType:
     properties:
+      behavior:
+        $ref: '#/definitions/dto.PenaltyBehavior'
       id:
         type: string
       legacyId:
@@ -345,6 +438,8 @@ definitions:
         type: integer
       medicalPrefix:
         type: string
+      policeId:
+        type: string
       rank:
         type: string
       unit:
@@ -353,10 +448,19 @@ definitions:
   dto.UpdateMemberStatusRequest:
     properties:
       employmentStatus:
-        example: ปลดราชการ
+        enum:
+        - รับราชการ
+        - พักราชการ
+        - ปลดราชการ
+        example: พักราชการ
         type: string
     required:
     - employmentStatus
+    type: object
+  dto.UpdatePenaltyTypeRequest:
+    properties:
+      behavior:
+        $ref: '#/definitions/dto.PenaltyBehavior'
     type: object
   dto.UpdateRoleRequest:
     properties:
@@ -426,6 +530,94 @@ info:
   title: OIG Police Management API
   version: 1.0.0
 paths:
+  /api/v1/announcements:
+    get:
+      parameters:
+      - default: 1
+        description: Page
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Limit
+        in: query
+        maximum: 100
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.AnnouncementList'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: List announcements newest first
+      tags:
+      - Announcements
+    post:
+      consumes:
+      - application/json
+      description: Author name and role come from the authenticated user. Images are
+        absolute http(s) URLs.
+      parameters:
+      - description: Announcement
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.CreateAnnouncementRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.Announcement'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Publish an announcement (Owner only)
+      tags:
+      - Announcements
+  /api/v1/announcements/{id}:
+    delete:
+      parameters:
+      - description: Announcement ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Delete an announcement (Owner only)
+      tags:
+      - Announcements
   /api/v1/audit-logs:
     get:
       parameters:
@@ -611,7 +803,7 @@ paths:
         in: query
         name: deptFilter
         type: string
-      - description: Generation or inclusive min-max
+      - description: Generation, inclusive min-max, or open-ended min+ (e.g. 101+)
         in: query
         name: genRangeFilter
         type: string
@@ -1245,6 +1437,49 @@ paths:
       summary: Delete an unreferenced penalty type
       tags:
       - Penalty Types
+    patch:
+      consumes:
+      - application/json
+      description: Applies to penalties recorded afterwards; existing penalties keep
+        their original flags.
+      parameters:
+      - description: Penalty type ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Behavior
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.UpdatePenaltyTypeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.PenaltyType'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Change a penalty type's behavior (fine, duration, yellow card, serious
+        warning, suspension)
+      tags:
+      - Penalty Types
   /api/v1/users:
     get:
       parameters:
@@ -1274,6 +1509,44 @@ paths:
       security:
       - BearerAuth: []
       summary: List internal users
+      tags:
+      - Users
+    post:
+      consumes:
+      - application/json
+      description: The user can log in with Discord afterwards. When no name is given
+        a placeholder is used until the first login.
+      parameters:
+      - description: Discord ID and role
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.CreateUserRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.User'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Add a user by Discord ID with a role (Owner/Screener, same hierarchy
+        as role changes)
       tags:
       - Users
   /api/v1/users/{id}/role:

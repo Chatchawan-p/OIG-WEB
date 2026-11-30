@@ -94,7 +94,30 @@ func (s *AuthService) Callback(ctx context.Context, code string) (AuthResult, er
 	if err != nil {
 		return AuthResult{}, err
 	}
+	user = s.syncProfile(ctx, user, identity)
 	return s.issue(user)
+}
+
+// syncProfile keeps the Discord avatar fresh and replaces a placeholder display name (the one
+// given to users added by Discord ID) with the Discord username. A name an Owner chose is
+// never overwritten. It is best effort: a failure never blocks login.
+func (s *AuthService) syncProfile(ctx context.Context, user model.User, identity DiscordIdentity) model.User {
+	name := user.DisplayName
+	if username := strings.TrimSpace(identity.Username); username != "" && (strings.TrimSpace(name) == "" || strings.HasPrefix(name, placeholderNamePrefix)) {
+		name = username
+	}
+	avatar := user.AvatarURL
+	if identity.Avatar != "" {
+		avatar = fmt.Sprintf("https://cdn.discordapp.com/avatars/%s/%s.png", identity.ID, identity.Avatar)
+	}
+	if name == user.DisplayName && avatar == user.AvatarURL {
+		return user
+	}
+	if err := s.users.UpdateUserProfile(ctx, user.UserID, name, avatar, s.now()); err != nil {
+		return user
+	}
+	user.DisplayName, user.AvatarURL = name, avatar
+	return user
 }
 
 func (s *AuthService) issue(user model.User) (AuthResult, error) {

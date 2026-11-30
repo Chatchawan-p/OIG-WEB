@@ -49,6 +49,10 @@ func (db *Database) EnsureIndexes(ctx context.Context) error {
 			{Keys: bson.D{{Key: "rule_id", Value: 1}}, Options: options.Index().SetUnique(true).SetName("uq_penalty_catalog_rule_id")},
 			{Keys: bson.D{{Key: "category", Value: 1}, {Key: "name", Value: 1}}, Options: options.Index().SetName("ix_penalty_catalog_category_name")},
 		}},
+		{collection: "announcements", models: []mongo.IndexModel{
+			{Keys: bson.D{{Key: "announcement_id", Value: 1}}, Options: options.Index().SetUnique(true).SetName("uq_announcements_announcement_id")},
+			{Keys: bson.D{{Key: "created_at", Value: -1}}, Options: options.Index().SetName("ix_announcements_created")},
+		}},
 		{collection: "audit_logs", models: []mongo.IndexModel{
 			{Keys: bson.D{{Key: "audit_id", Value: 1}}, Options: options.Index().SetUnique(true).SetName("uq_audit_logs_audit_id")},
 			{Keys: bson.D{{Key: "created_at", Value: -1}}, Options: options.Index().SetName("ix_audit_logs_created")},

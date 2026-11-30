@@ -23,13 +23,14 @@ type Store struct{ db *database.Database }
 
 func New(db *database.Database) *Store { return &Store{db: db} }
 
-func (s *Store) users() *mongo.Collection        { return s.db.Collection("users") }
-func (s *Store) members() *mongo.Collection      { return s.db.Collection("police_members") }
-func (s *Store) history() *mongo.Collection      { return s.db.Collection("name_history") }
-func (s *Store) penalties() *mongo.Collection    { return s.db.Collection("penalties") }
-func (s *Store) penaltyTypes() *mongo.Collection { return s.db.Collection("penalty_types") }
-func (s *Store) catalog() *mongo.Collection      { return s.db.Collection("penalty_catalog") }
-func (s *Store) audits() *mongo.Collection       { return s.db.Collection("audit_logs") }
+func (s *Store) users() *mongo.Collection         { return s.db.Collection("users") }
+func (s *Store) members() *mongo.Collection       { return s.db.Collection("police_members") }
+func (s *Store) history() *mongo.Collection       { return s.db.Collection("name_history") }
+func (s *Store) penalties() *mongo.Collection     { return s.db.Collection("penalties") }
+func (s *Store) penaltyTypes() *mongo.Collection  { return s.db.Collection("penalty_types") }
+func (s *Store) catalog() *mongo.Collection       { return s.db.Collection("penalty_catalog") }
+func (s *Store) audits() *mongo.Collection        { return s.db.Collection("audit_logs") }
+func (s *Store) announcements() *mongo.Collection { return s.db.Collection("announcements") }
 
 func mapError(err error) error {
 	if err == nil {
@@ -110,6 +111,18 @@ func (s *Store) IncrementTokenVersion(ctx context.Context, userID string, now ti
 	return nil
 }
 
+// UpdateUserProfile refreshes display fields only; it never touches role or token version.
+func (s *Store) UpdateUserProfile(ctx context.Context, userID, displayName, avatarURL string, now time.Time) error {
+	result, err := s.users().UpdateOne(ctx, bson.M{"user_id": userID}, bson.M{"$set": bson.M{"display_name": displayName, "avatar_url": avatarURL, "updated_at": now}})
+	if err != nil {
+		return err
+	}
+	if result.MatchedCount == 0 {
+		return apperror.ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) CreateUserWithAudit(ctx context.Context, user model.User, audit model.AuditLog) error {
 	return s.db.WithTransaction(ctx, func(tx context.Context) error {
 		if _, err := s.users().InsertOne(tx, user); err != nil {
@@ -132,14 +145,20 @@ func (s *Store) CountUsersByRoles(ctx context.Context, roles ...model.Role) (int
 	return count, nil
 }
 
-func memberQuery(filter repository.MemberFilter) bson.M {
+// memberQuery builds the roster filter. historyMemberIDs are members whose previous
+// or current names matched the keyword, because legacy search covered name history.
+func memberQuery(filter repository.MemberFilter, historyMemberIDs []string) bson.M {
 	query := bson.M{"deleted_at": nil}
 	if filter.Query != "" {
 		pattern := primitiveRegex(filter.Query)
-		query["$or"] = bson.A{
+		clauses := bson.A{
 			bson.M{"police_id": pattern}, bson.M{"full_name": pattern}, bson.M{"rank": pattern},
 			bson.M{"medical_prefix": pattern}, bson.M{"department": pattern}, bson.M{"unit": pattern},
 		}
+		if len(historyMemberIDs) > 0 {
+			clauses = append(clauses, bson.M{"member_id": bson.M{"$in": historyMemberIDs}})
+		}
+		query["$or"] = clauses
 	}
 	if filter.EmploymentStatus != "" {
 		query["employment_status"] = filter.EmploymentStatus
@@ -172,8 +191,30 @@ func primitiveRegex(value string) primitive.Regex {
 	return primitive.Regex{Pattern: regexp.QuoteMeta(strings.TrimSpace(value)), Options: "i"}
 }
 
+func (s *Store) historyMemberIDs(ctx context.Context, keyword string) ([]string, error) {
+	if strings.TrimSpace(keyword) == "" {
+		return nil, nil
+	}
+	pattern := primitiveRegex(keyword)
+	values, err := s.history().Distinct(ctx, "member_id", bson.M{"$or": bson.A{bson.M{"old_name": pattern}, bson.M{"new_name": pattern}}})
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(values))
+	for _, value := range values {
+		if id, ok := value.(string); ok {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
 func (s *Store) ListMembers(ctx context.Context, filter repository.MemberFilter) ([]model.PoliceMember, int64, error) {
-	query := memberQuery(filter)
+	historyIDs, err := s.historyMemberIDs(ctx, filter.Query)
+	if err != nil {
+		return nil, 0, err
+	}
+	query := memberQuery(filter, historyIDs)
 	total, err := s.members().CountDocuments(ctx, query)
 	if err != nil {
 		return nil, 0, err
@@ -233,22 +274,31 @@ func (s *Store) BulkCreateMembersWithAudit(ctx context.Context, members []model.
 
 func (s *Store) UpdateMemberWithHistoryAndAudit(ctx context.Context, member model.PoliceMember, history *model.NameHistory, audit model.AuditLog) error {
 	return s.db.WithTransaction(ctx, func(tx context.Context) error {
-		result, err := s.members().UpdateOne(tx, bson.M{"member_id": member.MemberID, "deleted_at": nil}, bson.M{"$set": bson.M{
-			"generation": member.Generation, "rank": member.Rank, "medical_prefix": member.MedicalPrefix,
-			"full_name": member.FullName, "department": member.Department, "unit": member.Unit, "updated_at": member.UpdatedAt,
-		}})
-		if err != nil {
+		var existing model.PoliceMember
+		if err := s.members().FindOne(tx, bson.M{"member_id": member.MemberID, "deleted_at": nil}).Decode(&existing); err != nil {
 			return mapError(err)
 		}
-		if result.MatchedCount == 0 {
-			return apperror.ErrNotFound
+		// Penalty counters are owned by the penalty workflow and are not set here.
+		if _, err := s.members().UpdateOne(tx, bson.M{"member_id": member.MemberID, "deleted_at": nil}, bson.M{"$set": bson.M{
+			"police_id": member.PoliceID, "generation": member.Generation, "rank": member.Rank, "medical_prefix": member.MedicalPrefix,
+			"full_name": member.FullName, "department": member.Department, "unit": member.Unit, "updated_at": member.UpdatedAt,
+		}}); err != nil {
+			return mapError(err)
+		}
+		if existing.PoliceID != member.PoliceID {
+			// Penalties and name history carry a denormalised Police ID copy.
+			for _, collection := range []*mongo.Collection{s.penalties(), s.history()} {
+				if _, err := collection.UpdateMany(tx, bson.M{"member_id": member.MemberID}, bson.M{"$set": bson.M{"police_id": member.PoliceID}}); err != nil {
+					return mapError(err)
+				}
+			}
 		}
 		if history != nil {
 			if _, err := s.history().InsertOne(tx, *history); err != nil {
 				return mapError(err)
 			}
 		}
-		_, err = s.audits().InsertOne(tx, audit)
+		_, err := s.audits().InsertOne(tx, audit)
 		return mapError(err)
 	})
 }
@@ -331,6 +381,19 @@ func (s *Store) CreatePenaltyTypeWithAudit(ctx context.Context, penaltyType mode
 	})
 }
 
+func (s *Store) UpdatePenaltyTypeBehaviorWithAudit(ctx context.Context, typeID string, behavior model.PenaltyBehavior, audit model.AuditLog) (model.PenaltyType, error) {
+	var updated model.PenaltyType
+	err := s.db.WithTransaction(ctx, func(tx context.Context) error {
+		err := s.penaltyTypes().FindOneAndUpdate(tx, bson.M{"type_id": typeID}, bson.M{"$set": bson.M{"behavior": behavior, "behavior_set": true}}, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&updated)
+		if err != nil {
+			return mapError(err)
+		}
+		_, err = s.audits().InsertOne(tx, audit)
+		return mapError(err)
+	})
+	return updated, err
+}
+
 func (s *Store) DeletePenaltyTypeWithAudit(ctx context.Context, typeID string, audit model.AuditLog) error {
 	return s.db.WithTransaction(ctx, func(tx context.Context) error {
 		used, err := s.penalties().CountDocuments(tx, bson.M{"penalty_type_ids": typeID})
@@ -363,23 +426,52 @@ func activePenaltyQuery(memberID string, now time.Time) bson.M {
 	}
 }
 
+// yellowPenaltyQuery matches active penalties that count as yellow cards.
+func yellowPenaltyQuery(memberID string, now time.Time) bson.M {
+	query := activePenaltyQuery(memberID, now)
+	// Penalties with a flag snapshot use it; older ones fall back to the legacy name marker.
+	yellow := bson.M{"$or": bson.A{
+		bson.M{"flags.counts_as_yellow_card": true},
+		bson.M{"flags": nil, "penalty_type_names": primitive.Regex{Pattern: regexp.QuoteMeta(model.MarkerYellowCard)}},
+	}}
+	query["$and"] = append(query["$and"].(bson.A), yellow)
+	return query
+}
+
+// refreshPenaltyCounts recomputes and stores the active yellow-card count and the
+// cumulative unpardoned total for one member, returning the yellow-card count.
+func (s *Store) refreshPenaltyCounts(ctx context.Context, memberID string, now time.Time, touch bool) (int, error) {
+	yellow, err := s.penalties().CountDocuments(ctx, yellowPenaltyQuery(memberID, now))
+	if err != nil {
+		return 0, err
+	}
+	total, err := s.penalties().CountDocuments(ctx, bson.M{"member_id": memberID, "pardoned_at": nil})
+	if err != nil {
+		return 0, err
+	}
+	set := bson.M{"penalty_count": yellow, "total_penalties": total}
+	if touch {
+		set["updated_at"] = now
+	}
+	result, err := s.members().UpdateOne(ctx, bson.M{"member_id": memberID, "deleted_at": nil}, bson.M{"$set": set})
+	if err != nil {
+		return 0, err
+	}
+	if result.MatchedCount == 0 {
+		return 0, apperror.ErrNotFound
+	}
+	return int(yellow), nil
+}
+
 func (s *Store) CreatePenaltyWithAudit(ctx context.Context, penalty model.Penalty, audit model.AuditLog, now time.Time) (int, error) {
 	count := 0
 	err := s.db.WithTransaction(ctx, func(tx context.Context) error {
 		if _, err := s.penalties().InsertOne(tx, penalty); err != nil {
 			return mapError(err)
 		}
-		active, err := s.penalties().CountDocuments(tx, activePenaltyQuery(penalty.MemberID, now))
-		if err != nil {
+		var err error
+		if count, err = s.refreshPenaltyCounts(tx, penalty.MemberID, now, true); err != nil {
 			return err
-		}
-		count = int(active)
-		result, err := s.members().UpdateOne(tx, bson.M{"member_id": penalty.MemberID, "deleted_at": nil}, bson.M{"$set": bson.M{"penalty_count": count, "updated_at": now}})
-		if err != nil {
-			return err
-		}
-		if result.MatchedCount == 0 {
-			return apperror.ErrNotFound
 		}
 		_, err = s.audits().InsertOne(tx, audit)
 		return mapError(err)
@@ -426,12 +518,7 @@ func (s *Store) PardonPenaltyWithAudit(ctx context.Context, penaltyID, actorID, 
 			}
 			return mapError(err)
 		}
-		active, err := s.penalties().CountDocuments(tx, activePenaltyQuery(penalty.MemberID, now))
-		if err != nil {
-			return err
-		}
-		count = int(active)
-		if _, err := s.members().UpdateOne(tx, bson.M{"member_id": penalty.MemberID}, bson.M{"$set": bson.M{"penalty_count": count, "updated_at": now}}); err != nil {
+		if count, err = s.refreshPenaltyCounts(tx, penalty.MemberID, now, true); err != nil && !errors.Is(err, apperror.ErrNotFound) {
 			return err
 		}
 		_, err = s.audits().InsertOne(tx, audit)
@@ -441,50 +528,56 @@ func (s *Store) PardonPenaltyWithAudit(ctx context.Context, penaltyID, actorID, 
 }
 
 func (s *Store) RecalculateMemberPenaltyCount(ctx context.Context, memberID string, now time.Time) (int, error) {
-	active, err := s.penalties().CountDocuments(ctx, activePenaltyQuery(memberID, now))
+	return s.refreshPenaltyCounts(ctx, memberID, now, false)
+}
+
+type memberCount struct {
+	MemberID string `bson:"_id"`
+	Count    int    `bson:"count"`
+}
+
+func (s *Store) groupedCounts(ctx context.Context, match bson.M) (map[string]int, error) {
+	cursor, err := s.penalties().Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$match", Value: match}},
+		{{Key: "$group", Value: bson.M{"_id": "$member_id", "count": bson.M{"$sum": 1}}}},
+	})
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	result, err := s.members().UpdateOne(ctx, bson.M{"member_id": memberID, "deleted_at": nil}, bson.M{"$set": bson.M{"penalty_count": active}})
-	if err != nil {
-		return 0, err
+	defer cursor.Close(ctx)
+	var rows []memberCount
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, err
 	}
-	if result.MatchedCount == 0 {
-		return 0, apperror.ErrNotFound
+	result := make(map[string]int, len(rows))
+	for _, row := range rows {
+		result[row.MemberID] = row.Count
 	}
-	return int(active), nil
+	return result, nil
 }
 
 func (s *Store) RecalculateAllPenaltyCounts(ctx context.Context, now time.Time) error {
-	if _, err := s.members().UpdateMany(ctx, bson.M{"deleted_at": nil}, bson.M{"$set": bson.M{"penalty_count": 0}}); err != nil {
+	if _, err := s.members().UpdateMany(ctx, bson.M{"deleted_at": nil}, bson.M{"$set": bson.M{"penalty_count": 0, "total_penalties": 0}}); err != nil {
 		return err
 	}
-	pipeline := mongo.Pipeline{
-		{{Key: "$match", Value: bson.M{"pardoned_at": nil, "$and": bson.A{
-			bson.M{"$or": bson.A{bson.M{"starts_at": nil}, bson.M{"starts_at": bson.M{"$lte": now}}}},
-			bson.M{"$or": bson.A{bson.M{"duration_type": model.DurationPermanent}, bson.M{"expires_at": bson.M{"$gt": now}}}},
-		}}}},
-		{{Key: "$group", Value: bson.M{"_id": "$member_id", "count": bson.M{"$sum": 1}}}},
-	}
-	cursor, err := s.penalties().Aggregate(ctx, pipeline)
+	yellowMatch := yellowPenaltyQuery("", now)
+	delete(yellowMatch, "member_id")
+	yellow, err := s.groupedCounts(ctx, yellowMatch)
 	if err != nil {
 		return err
 	}
-	defer cursor.Close(ctx)
-	type activeCount struct {
-		MemberID string `bson:"_id"`
-		Count    int    `bson:"count"`
-	}
-	var counts []activeCount
-	if err := cursor.All(ctx, &counts); err != nil {
+	totals, err := s.groupedCounts(ctx, bson.M{"pardoned_at": nil})
+	if err != nil {
 		return err
 	}
-	if len(counts) == 0 {
-		return nil
+	writes := make([]mongo.WriteModel, 0, len(totals))
+	for memberID, total := range totals {
+		writes = append(writes, mongo.NewUpdateOneModel().
+			SetFilter(bson.M{"member_id": memberID, "deleted_at": nil}).
+			SetUpdate(bson.M{"$set": bson.M{"penalty_count": yellow[memberID], "total_penalties": total}}))
 	}
-	writes := make([]mongo.WriteModel, 0, len(counts))
-	for _, item := range counts {
-		writes = append(writes, mongo.NewUpdateOneModel().SetFilter(bson.M{"member_id": item.MemberID, "deleted_at": nil}).SetUpdate(bson.M{"$set": bson.M{"penalty_count": item.Count}}))
+	if len(writes) == 0 {
+		return nil
 	}
 	_, err = s.members().BulkWrite(ctx, writes, options.BulkWrite().SetOrdered(false))
 	return err
@@ -570,6 +663,49 @@ func (s *Store) ListDepartments(ctx context.Context) ([]string, error) {
 	}
 	sort.Strings(departments)
 	return departments, nil
+}
+
+func (s *Store) ListAnnouncements(ctx context.Context, page repository.Page) ([]model.Announcement, int64, error) {
+	total, err := s.announcements().CountDocuments(ctx, bson.M{})
+	if err != nil {
+		return nil, 0, err
+	}
+	cursor, err := s.announcements().Find(ctx, bson.M{}, options.Find().
+		SetSort(bson.D{{Key: "created_at", Value: -1}, {Key: "announcement_id", Value: -1}}).
+		SetSkip(int64((page.Number-1)*page.Limit)).SetLimit(int64(page.Limit)))
+	if err != nil {
+		return nil, 0, err
+	}
+	defer cursor.Close(ctx)
+	var items []model.Announcement
+	if err := cursor.All(ctx, &items); err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
+}
+
+func (s *Store) CreateAnnouncementWithAudit(ctx context.Context, item model.Announcement, audit model.AuditLog) error {
+	return s.db.WithTransaction(ctx, func(tx context.Context) error {
+		if _, err := s.announcements().InsertOne(tx, item); err != nil {
+			return mapError(err)
+		}
+		_, err := s.audits().InsertOne(tx, audit)
+		return mapError(err)
+	})
+}
+
+func (s *Store) DeleteAnnouncementWithAudit(ctx context.Context, announcementID string, audit model.AuditLog) error {
+	return s.db.WithTransaction(ctx, func(tx context.Context) error {
+		result, err := s.announcements().DeleteOne(tx, bson.M{"announcement_id": announcementID})
+		if err != nil {
+			return mapError(err)
+		}
+		if result.DeletedCount == 0 {
+			return apperror.ErrNotFound
+		}
+		_, err = s.audits().InsertOne(tx, audit)
+		return mapError(err)
+	})
 }
 
 var _ repository.Store = (*Store)(nil)

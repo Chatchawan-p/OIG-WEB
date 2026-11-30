@@ -2,15 +2,50 @@
 
 ## Evidence and limitation
 
-The requested source of truth, `legacy/google-apps-script.js`, is absent from the working tree and all visible Git history. This prevents confirmation of Apps Script functions, sheet names/columns, server-side permission checks, date calculations, audit behavior, Drive storage behavior, and data cleanup rules.
+The Apps Script (`Code.gs`) and its Apps Script HTML template were reviewed from a copy supplied in conversation on 2026-11-30. **They are not committed**: the script embeds a Discord OAuth client secret, the production spreadsheet/Drive folder IDs, and the deployed web-app URL. Commit a redacted copy as `legacy/google-apps-script.js` only after removing those values, and rotate the Discord client secret because it has been exposed in plain text.
 
-The only available legacy implementation evidence is `index.html`. Statements below are labeled:
+Statements below are labeled:
 
-- **Observed**: directly present in the frontend.
-- **Required**: specified by the implementation brief, not verified in legacy backend code.
-- **Unknown**: requires the missing script and ideally a redacted Sheets export.
+- **Confirmed**: present in the Apps Script source.
+- **Observed**: present only in the frontend.
+- **Unknown**: still requires a redacted Sheets export or an owner decision.
 
 No unknown rule should be invented during later phases.
+
+## Confirmed legacy rules and how the API treats them
+
+| Legacy rule (Confirmed) | API behavior |
+| --- | --- |
+| Login is allowed only for roles Owner, Screener, Admin; `User` and `Guest` exist as non-authorized values | Same: Guest has no permissions. A separate `User` role is not modeled. |
+| Employment statuses are `รับราชการ`, `พักราชการ`, `ปลดราชการ` | All three accepted by `PATCH /members/:id/status`. The earlier two-value enum was wrong and rejected statuses the UI sends. |
+| A penalty whose action name contains `พักราชการ` sets the member to `พักราชการ` | Implemented in `POST /penalties`. Deliberate refinement: a dismissed (`ปลดราชการ`) member is never moved back. Response carries `suspended`. |
+| Yellow-card count = penalties whose action name contains `ใบเหลือง`, not pardoned, permanent or unexpired (**now configurable**: each penalty type has an explicit "counts as yellow card" setting; imported types default to the name-based rule) | `member.penaltyCount` now counts only these. Previously every active penalty counted, so a fine could become a "yellow card". |
+| Total = every unpardoned penalty, expired included | New `member.totalPenalties`. |
+| Serious warning when yellow cards >= 3 or a permanent `ใบเหลือง`/`ใบแดง` was issued | `seriousWarning` / `isPermanent` use this rule; permanent non-card penalties no longer trigger it. |
+| Penalty names containing `เปรียบเทียบปรับ` require a fine amount | Enforced server-side (`fineAmount` > 0). |
+| Pardon button and member-delete button shown only to Admin/Owner (server did not check) | Enforced server-side: Owner/Admin only. Screener is denied. |
+| Announcements: list for all; create/delete Owner only; title required; images by URL or Drive upload | `GET/POST/DELETE /api/v1/announcements`. Author name/role come from the JWT, not the body. Images are absolute http(s) URLs only; file upload is not implemented. |
+| Police ID can be edited and cascades to penalties and name history | `PATCH /members/:id` accepts `policeId`; duplicates return 409; the denormalised copies are updated in the same transaction. Audit action `member.police_id_changed`. |
+| Roster keyword search also matched old names from name history, plus department and unit | Name-history match added. Generation-number text matching is not replicated (use `genRangeFilter`). |
+| Default departments: F.I.B, Metropolitant, Sheriff, merged with stored values | `GET /metadata/departments` returns the three defaults plus stored departments. |
+| Month penalties: expiry = creation instant + N calendar months (JS `setMonth`) | API: start is the Bangkok date of creation; expiry is N calendar months later in Bangkok. Differs by up to a day from legacy. |
+| Date-range penalties: `new Date('YYYY-MM-DD')` is UTC midnight and active while `expiry >= now` | **Deliberate deviation**: the end date is inclusive for the whole Bangkok day. Legacy ended at 07:00 Bangkok on the end date. Confirm with the owner. |
+| Role update: Admin cannot change Owner/Screener; Screener cannot change Owner/Screener; Owner unrestricted; unknown Discord IDs are appended as new users | **Deliberate deviation** (stricter): Owner is never assignable or changeable through the API, no self changes, Admin cannot change roles, unknown Discord IDs are added through `POST /api/v1/users` under the same hierarchy (Owner is never creatable); the placeholder name `User ID: <id>` is replaced with the Discord username at first login. |
+| Member delete had two modes: roster row only, or also wipe penalties and name history | **Deliberate deviation**: audited soft delete only; history is retained and the Police ID stays reserved. A hard-wipe mode is not offered. |
+| Audit log screen showed the latest 100 rows | Paginated, newest first. |
+| Evidence images optional, any number, stored in Drive and shared publicly by link | **Deviation**: one validated image is required and served only to authenticated users. |
+
+## Observed on the live legacy app (read-only walkthrough, 2026-11-30)
+
+A read-only walkthrough of the deployed Apps Script app (home, roster search, member profile, rulebook, penalty form, settings, audit log). Nothing was created, changed, or deleted.
+
+- Login by Police ID alone grants the matching user's role; the Owner account reached every screen. Confirms the "no real authentication" finding.
+- Production penalty types: พักราชการ, ใบเหลือง, ใบแดง, รับโทษทางอาญา, เปรียบเทียบปรับ, ตักเตือนจากผู้บังคับบัญชา, ริบทรัพย์ทั้งหมด, อื่นๆ โปรดระบุในรายละเอียด. Four of them carry the markers the rules key on (`พักราชการ`, `ใบเหลือง`, `ใบแดง`, `เปรียบเทียบปรับ`); migration must keep these names verbatim.
+- The roster is empty until a keyword or generation range is given (same prompt as the new UI).
+- Ranks live inside stored names. The roster showed `Eric Bishop` while the Users sheet and name history held `พ.ต.ต. Eric Bishop` / `us.ตร. Eric Bishop`. Migration should parse a leading rank from each name into `rank` and keep the original in name history.
+- Date formats: announcements `29/10/2569 | 09:32` (Buddhist year), name history and penalties `07/10/2026`, audit log `29/10/26 21:53`. The new UI now uses the same formats.
+- Audit log descriptions are Thai sentences (for example `ลงดาบ 6701 (ตักเตือนจากผู้บังคับบัญชา) แนบรูป 1 รูป เหตุผล: Test`); the new API now writes Thai descriptions too.
+- Settings screen shows the signed-in user's role and a one-line scope of authority; the new UI has the same panel, worded for the new permission policy.
 
 ## Feature/action mapping
 
@@ -68,6 +103,33 @@ Exact sheet headers are unknown. This is a target mapping, not proof of legacy c
 
 Migration tooling must support `--dry-run`, an explicit target database, resumable batches, deterministic output, and a machine-readable reconciliation report. It must refuse production writes without a separate explicit confirmation mechanism.
 
+## Legacy data import tool (`cmd/import-legacy`)
+
+The eight Google Sheets exports (Users, PoliceMembers, NameHistory, PenaltyTypes, Penalties, PenaltyCatalog, Announcements, AuditLogs) were loaded into `oig_dev` on 2026-11-30 with:
+
+```bash
+go run ./cmd/import-legacy -dir <folder with the CSV exports>            # dry run, writes nothing
+go run ./cmd/import-legacy -dir <folder with the CSV exports> -confirm   # import
+```
+
+The exports contain real personal data (Discord IDs, game licence identifiers, evidence links) and must stay outside the repository. The tool refuses to run unless `APP_ENV` is `development` or `test`, never overwrites a document that already exists, derives every ID from the row content (so a re-run skips what was imported), and finishes by recalculating the penalty counts and comparing them with the sheet's own `Yellow_Card_Status` and `TotalPenalties`. The 2026-11-30 run matched all 883 members.
+
+Result: 9 users, 883 members, 195 name changes, 11 penalty types, 173 penalties, 48 catalog rules, 2 announcements and 549 legacy audit entries (plus one summary entry written by the import itself).
+
+Assumptions made, each open to correction:
+
+- **Roster names have no rank.** `PoliceMembers` has no rank column and names were stripped of ranks in the legacy system on 28/10/2026, so imported members have an empty rank. Ranks only appear inside `Users.Name`, which is kept as the display name.
+- **Times** in the sheets are Bangkok local time and are stored as UTC.
+- **Penalty types** keep the legacy name-based behavior (`behavior_set` is false) until an administrator configures them. `ทดสอบ` was created in the legacy app on the day of the export and was imported with the rest.
+- **`ทำเอกสาร` is treated as `ทำงานเอกสาร`.** The audit log shows the first was deleted and the second added one minute later; six older penalties still use the first spelling and now reference the second.
+- **Fine amounts** are read from `เปรียบเทียบปรับ ($N)` in the action text; the first amount is kept if several appear.
+- **Pardons**: the sheet only records `อภัยโทษ (reason)`. The pardon time and actor are taken from the matching `PARDON_PENALTY` audit entry (all 8 matched); the reason `-` is stored as empty.
+- **The one `ระบุเดือน` penalty** (a pardoned yellow card) has no month count or end date in the sheet, so none is stored.
+- **Penalty and name-history authors** come from `Punisher_Discord_ID` (name changes are matched to the audit log within 5 seconds); where unknown the actor is `legacy_import`. Discord IDs with no user are stored as `legacy:<discord id>`.
+- **Evidence** images stay on Google as external https links (`legacy_evidence_url`). They are not downloaded or copied into the evidence store, and they work only while the original sharing stays public.
+- **Legacy audit entries** keep their free text and get the action `legacy.<ORIGINAL_ACTION>`; they are not parsed into structured resources.
+- **Imported Owners/Admins/Screeners** keep their sheet roles and log in through Discord with their own IDs. Deleted members and soft-deleted history are not in the sheets and were not recreated.
+
 ## Security gaps observed in the frontend
 
 1. Police-ID-only login provides no authentication.
@@ -87,7 +149,7 @@ Whether the missing Apps Script mitigates any of these problems is unknown. The 
 
 ## Unresolved business questions
 
-1. Provide `legacy/google-apps-script.js` and a redacted sheet schema/export. What are all function names, sheet names, columns, magic values, and deployed script settings?
+1. (Script reviewed; sheet column order is known: Users `[discordId,name,role,policeId,gen]`, PoliceMembers `[gen,policeId,fullName,penaltyCount,empStatus,department,unit,totalPenalties]`, Penalties `[policeId,action,type,reason,imageUrls,start,expiry,punisher]`, NameHistory `[policeId,oldName,newName,gen,date]`.) A redacted export is still needed for data profiling and the Phase 6 dry run.
 2. What is the complete RBAC action matrix? Can Admin manage Admin or Guest, can Owner change self, who can manage Screener, and how is the first/last Owner protected?
 3. Are Police IDs mutable? Can a Police ID be reused after deletion, and should member deletion be soft delete for audit retention?
 4. What are the complete employment status values and allowed transitions? What defaults apply to department and unit?

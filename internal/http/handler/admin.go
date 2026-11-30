@@ -124,6 +124,32 @@ func (h *AdminHandler) ListUsers(c *gin.Context) {
 	response.Success(c, http.StatusOK, "get users successfully", dto.UserList{Items: mapped, Pagination: dto.Pagination{Page: page.Number, Limit: page.Limit, Total: total}})
 }
 
+// CreateUser godoc
+// @Summary Add a user by Discord ID with a role (Owner/Screener, same hierarchy as role changes)
+// @Description The user can log in with Discord afterwards. When no name is given a placeholder is used until the first login.
+// @Tags Users
+// @Security BearerAuth
+// @Accept json
+// @Produce json
+// @Param request body dto.CreateUserRequest true "Discord ID and role"
+// @Success 201 {object} response.Envelope{data=dto.User}
+// @Failure 403 {object} response.Envelope
+// @Failure 409 {object} response.Envelope
+// @Router /api/v1/users [post]
+func (h *AdminHandler) CreateUser(c *gin.Context) {
+	var request dto.CreateUserRequest
+	if err := c.ShouldBindJSON(&request); err != nil {
+		response.FromError(c, validationError("body", "discordId and role are required"))
+		return
+	}
+	user, err := h.service.CreateUser(c.Request.Context(), appmiddleware.MustActor(c), request.DiscordID, request.Role, request.Name)
+	if err != nil {
+		response.FromError(c, err)
+		return
+	}
+	response.Success(c, http.StatusCreated, "create user successfully", dto.UserFromModel(user))
+}
+
 // UpdateUserRole godoc
 // @Summary Change a user's role using the server-side hierarchy policy
 // @Tags Users

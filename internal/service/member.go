@@ -14,11 +14,14 @@ import (
 	"github.com/oig-police/oig-web/internal/repository"
 )
 
-const defaultEmploymentStatus = "รับราชการ"
+const defaultEmploymentStatus = model.EmploymentActive
+
+const employmentStatusMessage = "must be รับราชการ, พักราชการ, or ปลดราชการ"
 
 var allowedEmploymentStatuses = map[string]struct{}{
-	"รับราชการ": {},
-	"ปลดราชการ": {},
+	model.EmploymentActive:    {},
+	model.EmploymentSuspended: {},
+	model.EmploymentDismissed: {},
 }
 
 type MemberCommand struct {
@@ -33,6 +36,7 @@ type MemberCommand struct {
 }
 
 type MemberPatch struct {
+	PoliceID      *string
 	Generation    *int
 	Rank          *string
 	MedicalPrefix *string
@@ -87,12 +91,10 @@ func (s *MemberService) GetByPoliceID(ctx context.Context, actor model.User, pol
 	if err != nil {
 		return model.PoliceMember{}, err
 	}
-	count, err := s.repo.RecalculateMemberPenaltyCount(ctx, member.MemberID, s.now())
-	if err != nil {
+	if _, err := s.repo.RecalculateMemberPenaltyCount(ctx, member.MemberID, s.now()); err != nil {
 		return model.PoliceMember{}, err
 	}
-	member.PenaltyCount = count
-	return member, nil
+	return s.repo.FindMemberByID(ctx, member.MemberID)
 }
 
 func validateMemberCommand(command MemberCommand) (MemberCommand, error) {
@@ -125,7 +127,7 @@ func validateMemberCommand(command MemberCommand) (MemberCommand, error) {
 		command.EmploymentStatus = defaultEmploymentStatus
 	}
 	if _, ok := allowedEmploymentStatuses[command.EmploymentStatus]; !ok {
-		validation.Add("employmentStatus", "must be รับราชการ or ปลดราชการ")
+		validation.Add("employmentStatus", employmentStatusMessage)
 	}
 	return command, validation.OrNil()
 }
@@ -144,7 +146,7 @@ func (s *MemberService) Create(ctx context.Context, actor model.User, command Me
 	}
 	now := s.now()
 	member := model.PoliceMember{MemberID: memberID, PoliceID: command.PoliceID, Generation: command.Generation, Rank: command.Rank, MedicalPrefix: command.MedicalPrefix, FullName: command.FullName, EmploymentStatus: command.EmploymentStatus, Department: command.Department, Unit: command.Unit, CreatedAt: now, UpdatedAt: now}
-	audit, err := newAudit(actor, "member.created", "police_member", memberID, fmt.Sprintf("created member %s", command.PoliceID), now)
+	audit, err := newAudit(actor, "member.created", "police_member", memberID, fmt.Sprintf("เพิ่มสมาชิก %s (ID: %s)", command.FullName, command.PoliceID), now)
 	if err != nil {
 		return model.PoliceMember{}, err
 	}
@@ -185,7 +187,7 @@ func (s *MemberService) BulkCreate(ctx context.Context, actor model.User, comman
 			return nil, err
 		}
 		member := model.PoliceMember{MemberID: memberID, PoliceID: command.PoliceID, Generation: command.Generation, Rank: command.Rank, MedicalPrefix: command.MedicalPrefix, FullName: command.FullName, EmploymentStatus: command.EmploymentStatus, Department: command.Department, Unit: command.Unit, CreatedAt: now, UpdatedAt: now}
-		audit, err := newAudit(actor, "member.created", "police_member", memberID, fmt.Sprintf("bulk-created member %s", command.PoliceID), now)
+		audit, err := newAudit(actor, "member.created", "police_member", memberID, fmt.Sprintf("เพิ่มสมาชิก %s (ID: %s)", command.FullName, command.PoliceID), now)
 		if err != nil {
 			return nil, err
 		}
@@ -205,6 +207,10 @@ func (s *MemberService) Update(ctx context.Context, actor model.User, memberID s
 	member, err := s.repo.FindMemberByID(ctx, memberID)
 	if err != nil {
 		return model.PoliceMember{}, err
+	}
+	oldPoliceID := member.PoliceID
+	if patch.PoliceID != nil {
+		member.PoliceID = *patch.PoliceID
 	}
 	if patch.Generation != nil {
 		member.Generation = *patch.Generation
@@ -229,7 +235,7 @@ func (s *MemberService) Update(ctx context.Context, actor model.User, memberID s
 	if err != nil {
 		return model.PoliceMember{}, err
 	}
-	member.Generation, member.Rank, member.MedicalPrefix, member.FullName, member.Department, member.Unit = validated.Generation, validated.Rank, validated.MedicalPrefix, validated.FullName, validated.Department, validated.Unit
+	member.PoliceID, member.Generation, member.Rank, member.MedicalPrefix, member.FullName, member.Department, member.Unit = validated.PoliceID, validated.Generation, validated.Rank, validated.MedicalPrefix, validated.FullName, validated.Department, validated.Unit
 	now := s.now()
 	member.UpdatedAt = now
 	var history *model.NameHistory
@@ -240,11 +246,14 @@ func (s *MemberService) Update(ctx context.Context, actor model.User, memberID s
 		}
 		history = &model.NameHistory{HistoryID: historyID, MemberID: member.MemberID, PoliceID: member.PoliceID, OldName: oldName, NewName: member.FullName, Generation: member.Generation, ChangedAt: now, ChangedBy: actor.UserID}
 	}
-	action := "member.updated"
+	action, description := "member.updated", fmt.Sprintf("แก้ไขข้อมูลสมาชิก %s", member.PoliceID)
 	if history != nil {
-		action = "member.name_changed"
+		action, description = "member.name_changed", fmt.Sprintf("เปลี่ยนชื่อ %s จาก %s เป็น %s", member.PoliceID, oldName, member.FullName)
 	}
-	audit, err := newAudit(actor, action, "police_member", member.MemberID, fmt.Sprintf("updated member %s", member.PoliceID), now)
+	if oldPoliceID != member.PoliceID {
+		action, description = "member.police_id_changed", fmt.Sprintf("เปลี่ยนรหัสประจำตัวจาก %s เป็น %s (%s)", oldPoliceID, member.PoliceID, member.FullName)
+	}
+	audit, err := newAudit(actor, action, "police_member", member.MemberID, description, now)
 	if err != nil {
 		return model.PoliceMember{}, err
 	}
@@ -260,10 +269,14 @@ func (s *MemberService) UpdateStatus(ctx context.Context, actor model.User, memb
 	}
 	status = strings.TrimSpace(status)
 	if _, ok := allowedEmploymentStatuses[status]; !ok {
-		return model.PoliceMember{}, &apperror.ValidationError{Details: []apperror.FieldError{{Field: "employmentStatus", Message: "must be รับราชการ or ปลดราชการ"}}}
+		return model.PoliceMember{}, &apperror.ValidationError{Details: []apperror.FieldError{{Field: "employmentStatus", Message: employmentStatusMessage}}}
+	}
+	current, err := s.repo.FindMemberByID(ctx, memberID)
+	if err != nil {
+		return model.PoliceMember{}, err
 	}
 	now := s.now()
-	audit, err := newAudit(actor, "member.status_changed", "police_member", memberID, "changed employment status to "+status, now)
+	audit, err := newAudit(actor, "member.status_changed", "police_member", memberID, fmt.Sprintf("เปลี่ยนสถานะ %s จาก %s เป็น %s", current.PoliceID, current.EmploymentStatus, status), now)
 	if err != nil {
 		return model.PoliceMember{}, err
 	}
@@ -271,11 +284,15 @@ func (s *MemberService) UpdateStatus(ctx context.Context, actor model.User, memb
 }
 
 func (s *MemberService) Delete(ctx context.Context, actor model.User, memberID string) error {
-	if !s.policy.Can(actor.Role, authz.WriteMembers) {
+	if !s.policy.Can(actor.Role, authz.DeleteMembers) {
 		return apperror.ErrForbidden
 	}
+	current, err := s.repo.FindMemberByID(ctx, memberID)
+	if err != nil {
+		return err
+	}
 	now := s.now()
-	audit, err := newAudit(actor, "member.deleted", "police_member", memberID, "soft-deleted member", now)
+	audit, err := newAudit(actor, "member.deleted", "police_member", memberID, fmt.Sprintf("ลบรายชื่อเจ้าหน้าที่ %s (ID: %s) ประวัติโทษถูกเก็บไว้", current.FullName, current.PoliceID), now)
 	if err != nil {
 		return err
 	}

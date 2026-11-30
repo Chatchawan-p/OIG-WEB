@@ -35,6 +35,12 @@ type UpdateRoleRequest struct {
 	Role string `json:"role" binding:"required" enums:"Screener,Admin,Guest"`
 }
 
+type CreateUserRequest struct {
+	DiscordID string `json:"discordId" binding:"required" example:"123456789012345678"`
+	Role      string `json:"role" binding:"required" enums:"Screener,Admin,Guest"`
+	Name      string `json:"name,omitempty" example:"Officer Name"`
+}
+
 type UserList struct {
 	Items      []User     `json:"items"`
 	Pagination Pagination `json:"pagination"`
@@ -57,4 +63,26 @@ type AuditLogList struct {
 
 type Departments struct {
 	Items []string `json:"items"`
+}
+
+type CreateAnnouncementRequest struct {
+	Title     string   `json:"title" binding:"required" example:"Training schedule"`
+	Content   string   `json:"content" example:"Details of the announcement"`
+	ImageURLs []string `json:"imageUrls,omitempty" example:"https://example.com/image.png"`
+}
+
+type Announcement struct {
+	ID         string    `json:"id"`
+	Title      string    `json:"title"`
+	Content    string    `json:"content"`
+	ImageURLs  []string  `json:"imageUrls"`
+	AuthorID   string    `json:"authorId"`
+	AuthorName string    `json:"authorName"`
+	AuthorRole string    `json:"authorRole"`
+	CreatedAt  time.Time `json:"createdAt"`
+}
+
+type AnnouncementList struct {
+	Items      []Announcement `json:"items"`
+	Pagination Pagination     `json:"pagination"`
 }

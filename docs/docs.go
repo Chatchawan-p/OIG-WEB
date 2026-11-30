@@ -15,6 +15,153 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/api/v1/announcements": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Announcements"
+                ],
+                "summary": "List announcements newest first",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "Page",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Limit",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.AnnouncementList"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Author name and role come from the authenticated user. Images are absolute http(s) URLs.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Announcements"
+                ],
+                "summary": "Publish an announcement (Owner only)",
+                "parameters": [
+                    {
+                        "description": "Announcement",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.CreateAnnouncementRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.Announcement"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/announcements/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Announcements"
+                ],
+                "summary": "Delete an announcement (Owner only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Announcement ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/audit-logs": {
             "get": {
                 "security": [
@@ -318,7 +465,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Generation or inclusive min-max",
+                        "description": "Generation, inclusive min-max, or open-ended min+ (e.g. 101+)",
                         "name": "genRangeFilter",
                         "in": "query"
                     },
@@ -1383,6 +1530,74 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Applies to penalties recorded afterwards; existing penalties keep their original flags.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Penalty Types"
+                ],
+                "summary": "Change a penalty type's behavior (fine, duration, yellow card, serious warning, suspension)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Penalty type ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Behavior",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.UpdatePenaltyTypeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.PenaltyType"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    }
+                }
             }
         },
         "/api/v1/users": {
@@ -1433,6 +1648,67 @@ const docTemplate = `{
                                     }
                                 }
                             ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The user can log in with Discord afterwards. When no name is given a placeholder is used until the first login.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Users"
+                ],
+                "summary": "Add a user by Discord ID with a role (Owner/Screener, same hierarchy as role changes)",
+                "parameters": [
+                    {
+                        "description": "Discord ID and role",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.CreateUserRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.User"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
                         }
                     }
                 }
@@ -1573,6 +1849,52 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "dto.Announcement": {
+            "type": "object",
+            "properties": {
+                "authorId": {
+                    "type": "string"
+                },
+                "authorName": {
+                    "type": "string"
+                },
+                "authorRole": {
+                    "type": "string"
+                },
+                "content": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "imageUrls": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.AnnouncementList": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.Announcement"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/dto.Pagination"
+                }
+            }
+        },
         "dto.AuditLog": {
             "type": "object",
             "properties": {
@@ -1681,6 +2003,31 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.CreateAnnouncementRequest": {
+            "type": "object",
+            "required": [
+                "title"
+            ],
+            "properties": {
+                "content": {
+                    "type": "string",
+                    "example": "Details of the announcement"
+                },
+                "imageUrls": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "https://example.com/image.png"
+                    ]
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Training schedule"
+                }
+            }
+        },
         "dto.CreateMemberRequest": {
             "type": "object",
             "required": [
@@ -1728,6 +2075,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "isPermanent": {
+                    "description": "IsPermanent is true when a permanent yellow/red card was issued (serious warning).",
                     "type": "boolean"
                 },
                 "penaltyCount": {
@@ -1735,6 +2083,10 @@ const docTemplate = `{
                 },
                 "penaltyId": {
                     "type": "string"
+                },
+                "suspended": {
+                    "description": "Suspended is true when the member was moved to พักราชการ by this penalty.",
+                    "type": "boolean"
                 }
             }
         },
@@ -1744,6 +2096,9 @@ const docTemplate = `{
                 "name"
             ],
             "properties": {
+                "behavior": {
+                    "$ref": "#/definitions/dto.PenaltyBehavior"
+                },
                 "legacyId": {
                     "type": "string",
                     "example": "PT001"
@@ -1751,6 +2106,31 @@ const docTemplate = `{
                 "name": {
                     "type": "string",
                     "example": "Written warning"
+                }
+            }
+        },
+        "dto.CreateUserRequest": {
+            "type": "object",
+            "required": [
+                "discordId",
+                "role"
+            ],
+            "properties": {
+                "discordId": {
+                    "type": "string",
+                    "example": "123456789012345678"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Officer Name"
+                },
+                "role": {
+                    "type": "string",
+                    "enum": [
+                        "Screener",
+                        "Admin",
+                        "Guest"
+                    ]
                 }
             }
         },
@@ -1790,6 +2170,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "penaltyCount": {
+                    "description": "PenaltyCount is the number of active yellow-card penalties.",
                     "type": "integer"
                 },
                 "policeId": {
@@ -1797,6 +2178,10 @@ const docTemplate = `{
                 },
                 "rank": {
                     "type": "string"
+                },
+                "totalPenalties": {
+                    "description": "TotalPenalties is the cumulative number of unpardoned penalties, expired included.",
+                    "type": "integer"
                 },
                 "unit": {
                     "type": "string"
@@ -2002,6 +2387,26 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.PenaltyBehavior": {
+            "type": "object",
+            "properties": {
+                "countsAsYellowCard": {
+                    "type": "boolean"
+                },
+                "hasDuration": {
+                    "type": "boolean"
+                },
+                "requiresFine": {
+                    "type": "boolean"
+                },
+                "seriousWarning": {
+                    "type": "boolean"
+                },
+                "suspendsMember": {
+                    "type": "boolean"
+                }
+            }
+        },
         "dto.PenaltyRule": {
             "type": "object",
             "properties": {
@@ -2058,6 +2463,9 @@ const docTemplate = `{
         "dto.PenaltyType": {
             "type": "object",
             "properties": {
+                "behavior": {
+                    "$ref": "#/definitions/dto.PenaltyBehavior"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -2085,6 +2493,9 @@ const docTemplate = `{
                 "medicalPrefix": {
                     "type": "string"
                 },
+                "policeId": {
+                    "type": "string"
+                },
                 "rank": {
                     "type": "string"
                 },
@@ -2101,7 +2512,20 @@ const docTemplate = `{
             "properties": {
                 "employmentStatus": {
                     "type": "string",
-                    "example": "ปลดราชการ"
+                    "enum": [
+                        "รับราชการ",
+                        "พักราชการ",
+                        "ปลดราชการ"
+                    ],
+                    "example": "พักราชการ"
+                }
+            }
+        },
+        "dto.UpdatePenaltyTypeRequest": {
+            "type": "object",
+            "properties": {
+                "behavior": {
+                    "$ref": "#/definitions/dto.PenaltyBehavior"
                 }
             }
         },

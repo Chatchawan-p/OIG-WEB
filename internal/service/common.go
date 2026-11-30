@@ -24,6 +24,15 @@ func newAudit(actor model.User, action, resourceType, resourceID, description st
 	}, nil
 }
 
+// shortText truncates free text (such as a penalty reason) for audit descriptions.
+func shortText(value string, max int) string {
+	runes := []rune(strings.TrimSpace(value))
+	if len(runes) <= max {
+		return string(runes)
+	}
+	return string(runes[:max]) + "…"
+}
+
 func trimLimited(value string, max int) (string, error) {
 	value = strings.TrimSpace(value)
 	if len([]rune(value)) > max {
