@@ -132,6 +132,29 @@
         .settings-nav button:hover { border-color: #D4AF37; color: #0B1E36; }
         .settings-nav button.is-active { background: #0B1E36; color: #D4AF37; border-color: #0B1E36; }
         .settings-nav button.hidden { display: none; }
+        /* Option-list editor */
+        .opt-tabs { display: flex; gap: .5rem; overflow-x: auto; padding: .15rem .1rem .35rem; scrollbar-width: none; }
+        .opt-tabs::-webkit-scrollbar { display: none; }
+        .opt-tab { position: relative; flex: none; padding: .5rem 1rem; border-radius: 9999px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: .875rem; font-weight: 700; white-space: nowrap; transition: background .15s, color .15s, border-color .15s; }
+        .opt-tab:hover { border-color: #D4AF37; color: #0B1E36; }
+        .opt-tab[aria-selected="true"] { background: #0B1E36; color: #D4AF37; border-color: #0B1E36; }
+        .opt-tab:focus-visible { outline: 2px solid #D4AF37; outline-offset: 2px; }
+        .opt-tab .opt-dot { position: absolute; top: -.2rem; right: -.1rem; width: .6rem; height: .6rem; border-radius: 9999px; background: #D4AF37; border: 2px solid #fff; display: none; }
+        .opt-tab.has-draft .opt-dot { display: block; }
+        .opt-row { transition: box-shadow .15s, background .15s; }
+        .opt-row.is-dragging { background: #fffbeb; border-color: #D4AF37; box-shadow: 0 8px 20px rgba(15,23,42,.18); position: relative; z-index: 5; }
+        .opt-grip { flex: none; width: 1.5rem; height: 2.5rem; display: flex; align-items: center; justify-content: center; border-radius: .5rem; color: #94a3b8; cursor: grab; touch-action: none; user-select: none; }
+        .opt-grip:hover { color: #0B1E36; background: #e2e8f0; }
+        .opt-grip.is-off { opacity: .35; cursor: not-allowed; }
+        body.opt-dragging, body.opt-dragging * { cursor: grabbing !important; user-select: none; }
+        .opt-thumb { position: relative; flex: none; }
+        .opt-thumb .opt-clear { opacity: 0; transition: opacity .15s; }
+        .opt-thumb:hover .opt-clear, .opt-thumb:focus-within .opt-clear { opacity: 1; }
+        @media (hover: none) { .opt-thumb .opt-clear { opacity: 1; } }
+        .opt-add-img { color: #94a3b8; }
+        .opt-thumb button[data-act="image"]:hover .opt-add-img { color: #D4AF37; }
+        .opt-savebar { position: sticky; bottom: 0; z-index: 20; margin: 1rem -1.25rem -1.25rem; padding: .75rem 1.25rem; background: rgba(255,255,255,.96); backdrop-filter: blur(6px); border-top: 1px solid #e2e8f0; border-radius: 0 0 1rem 1rem; box-shadow: 0 -6px 12px -8px rgba(15,23,42,.15); }
+        @media (min-width: 640px) { .opt-savebar { margin: 1rem -1.5rem -1.5rem; padding: .75rem 1.5rem; } }
         .settings-section { scroll-margin-top: calc(var(--nav-h, 5rem) + 4.5rem); }
         @media (max-width: 767px) {
             .users-table thead { display: none; }
@@ -925,17 +948,21 @@
                         <h3 id="option-list-heading" class="text-xl font-bold text-navy"><i class="fa-solid fa-list-ul mr-2" aria-hidden="true"></i>ตัวเลือกในฟอร์มสมาชิก</h3>
                         <p class="mt-1 text-sm text-slate-600">ปรับรายการที่เลือกได้ในหน้าลงทะเบียน แก้ไขประวัติ และตัวกรองรายชื่อ ข้อมูลของสมาชิกที่บันทึกไว้แล้วจะไม่เปลี่ยน</p>
                     </div>
-                    <div class="w-full sm:w-52">
-                        <label for="option-list-select" class="sr-only">เลือกรายการที่จะปรับ</label>
-                        <select id="option-list-select" data-custom-select class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-navy">
-                            <option value="rank">ยศ</option>
-                            <option value="medicalPrefix">คำนำหน้า</option>
-                            <option value="department">สังกัด</option>
-                            <option value="unit">หน่วย</option>
-                            <option value="generationRange">ช่วงรุ่น (ตัวกรองรายชื่อ)</option>
-                        </select>
-                    </div>
                 </div>
+                <div id="option-list-tabs" role="tablist" aria-label="เลือกรายการที่จะปรับ" class="opt-tabs mb-4">
+                    <button type="button" role="tab" data-kind="rank" aria-selected="true" class="opt-tab">ยศ<span class="opt-dot" aria-hidden="true"></span></button>
+                    <button type="button" role="tab" data-kind="medicalPrefix" aria-selected="false" class="opt-tab">คำนำหน้า<span class="opt-dot" aria-hidden="true"></span></button>
+                    <button type="button" role="tab" data-kind="department" aria-selected="false" class="opt-tab">สังกัด<span class="opt-dot" aria-hidden="true"></span></button>
+                    <button type="button" role="tab" data-kind="unit" aria-selected="false" class="opt-tab">หน่วย<span class="opt-dot" aria-hidden="true"></span></button>
+                    <button type="button" role="tab" data-kind="generationRange" aria-selected="false" class="opt-tab">ช่วงรุ่น<span class="opt-dot" aria-hidden="true"></span></button>
+                </div>
+                <select id="option-list-select" data-native hidden aria-hidden="true" tabindex="-1">
+                    <option value="rank">ยศ</option>
+                    <option value="medicalPrefix">คำนำหน้า</option>
+                    <option value="department">สังกัด</option>
+                    <option value="unit">หน่วย</option>
+                    <option value="generationRange">ช่วงรุ่น</option>
+                </select>
                 <form id="option-list-form">
                     <div class="mb-3 flex flex-wrap items-center gap-2">
                         <div id="option-list-search-wrap" class="relative hidden min-w-0 flex-1 basis-48">
@@ -944,7 +971,7 @@
                         </div>
                         <span id="option-list-count" class="ml-auto rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600"></span>
                     </div>
-                    <ol id="option-list-rows" class="grid max-h-[26rem] grid-cols-1 gap-2 overflow-y-auto pr-1 lg:grid-cols-2" aria-label="ตัวเลือกที่เลือก"></ol>
+                    <ol id="option-list-rows" class="grid grid-cols-1 gap-2 lg:grid-cols-2" aria-label="ตัวเลือกที่เลือก"></ol>
                     <p id="option-list-empty" class="hidden py-3 text-center text-sm text-slate-500">ยังไม่มีตัวเลือก ฟอร์มจะมีเฉพาะช่อง "ไม่ระบุ"</p>
                     <p id="option-list-nomatch" class="hidden py-3 text-center text-sm text-slate-500">ไม่พบตัวเลือกที่ค้นหา</p>
                     <input id="option-list-file" type="file" accept="image/*" class="hidden" tabindex="-1">
@@ -954,7 +981,7 @@
                     </div>
                     <p id="option-list-range-hint" class="mt-2 hidden text-xs text-slate-500"><i class="fa-solid fa-layer-group mr-1" aria-hidden="true"></i>พิมพ์เป็นตัวเลข เช่น <b>1-50</b> (รุ่น 1 ถึง 50), <b>201+</b> (รุ่น 201 ขึ้นไป) หรือ <b>12</b> (รุ่นเดียว) แล้วระบบจะแสดงในตัวกรอง "ช่วงรุ่น" ของหน้ารายชื่อ</p>
                     <p id="option-list-image-hint" class="mt-2 text-xs text-slate-500"><i class="fa-regular fa-image mr-1" aria-hidden="true"></i>กดที่รูปหน้าชื่อเพื่อใส่หรือเปลี่ยนรูป (ย่อให้อัตโนมัติ) ใช้แสดงในรายการเลือกและแถวรายชื่อ</p>
-                    <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+                    <div class="opt-savebar flex flex-wrap items-center justify-between gap-3">
                         <p id="option-list-status" class="text-sm text-slate-600" role="status"></p>
                         <div class="flex flex-wrap gap-2">
                             <button type="button" id="option-list-defaults" class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50">คืนค่าเริ่มต้น</button>
@@ -3048,11 +3075,39 @@
         const src = image || orgBadge(name);
         return src
             ? `<img src="${src}" alt="" class="h-full w-full object-contain">`
-            : '<i class="fa-regular fa-image text-slate-300" aria-hidden="true"></i>';
+            : '<i class="fa-solid fa-plus opt-add-img text-sm" aria-hidden="true"></i>';
     }
+
+    // The tab strip mirrors the (hidden) kind select; a gold dot marks lists with unsaved edits.
+    const optionTabs = document.getElementById('option-list-tabs');
+    function syncOptionTabs() {
+        optionTabs.querySelectorAll('[role="tab"]').forEach(tab => {
+            const on = tab.dataset.kind === optionKindSelect.value;
+            tab.setAttribute('aria-selected', on ? 'true' : 'false');
+            tab.tabIndex = on ? 0 : -1;
+            tab.classList.toggle('has-draft', !on && optionDrafts.has(tab.dataset.kind));
+        });
+    }
+    optionTabs.addEventListener('click', e => {
+        const tab = e.target.closest('[role="tab"]');
+        if (!tab || tab.dataset.kind === optionKindSelect.value) return;
+        optionKindSelect.value = tab.dataset.kind;
+        optionKindSelect.dispatchEvent(new Event('change'));
+    });
+    optionTabs.addEventListener('keydown', e => {
+        const tabs = [...optionTabs.querySelectorAll('[role="tab"]')];
+        const at = tabs.findIndex(tab => tab.getAttribute('aria-selected') === 'true');
+        const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[e.key];
+        if (to === undefined) return;
+        e.preventDefault();
+        const next = tabs[(to + tabs.length) % tabs.length];
+        next.click();
+        next.focus();
+    });
 
     function renderOptionEditor(valuesOverride) {
         const kind = optionKindSelect.value;
+        syncOptionTabs();
         const list = optionListOf(kind);
         if (!list) return;
         const values = (valuesOverride || optionDrafts.get(kind) || list.items).map(item => ({ ...item, orig: item.orig === undefined ? item.name : item.orig }));
@@ -3060,14 +3115,15 @@
         document.getElementById('option-list-range-hint').classList.toggle('hidden', !plain);
         document.getElementById('option-list-image-hint').classList.toggle('hidden', plain);
         optionNew.placeholder = plain ? 'เช่น 1-50 หรือ 201+ แล้วกดเพิ่ม' : 'พิมพ์ตัวเลือกใหม่แล้วกดเพิ่ม';
-        optionRows.innerHTML = values.map((item, i) => `<li data-image="${escapeHtml(item.image || '')}" data-orig="${escapeHtml(item.orig)}" class="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1.5">
+        optionRows.innerHTML = values.map((item, i) => `<li data-image="${escapeHtml(item.image || '')}" data-orig="${escapeHtml(item.orig)}" class="opt-row flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-1.5 py-1.5 sm:gap-2">
+            <span class="opt-grip" data-grip title="ลากเพื่อเรียงลำดับ" aria-hidden="true"><i class="fa-solid fa-grip-vertical"></i></span>
             <span class="w-5 shrink-0 text-right text-[11px] font-bold text-slate-400" data-num>${i + 1}</span>
-            ${plain ? '' : `<span class="relative shrink-0">
-                <button type="button" data-act="image" title="ใส่หรือเปลี่ยนรูป" aria-label="ใส่หรือเปลี่ยนรูปของ ${escapeHtml(item.name)}" class="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg border border-dashed border-slate-300 bg-white hover:border-gold">${optionThumbHtml(item.name, item.image)}</button>
-                ${item.image ? '<button type="button" data-act="clear-image" title="เอารูปออก" aria-label="เอารูปออก" class="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[8px] text-white"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>' : ''}
+            ${plain ? '' : `<span class="opt-thumb">
+                <button type="button" data-act="image" title="${item.image ? 'เปลี่ยนรูป' : 'ใส่รูป'}" aria-label="${item.image ? 'เปลี่ยนรูปของ' : 'ใส่รูปให้'} ${escapeHtml(item.name)}" class="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg border border-dashed border-slate-300 bg-white hover:border-gold">${optionThumbHtml(item.name, item.image)}</button>
+                ${item.image ? '<button type="button" data-act="clear-image" title="เอารูปออก" aria-label="เอารูปออก" class="opt-clear absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[8px] text-white"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>' : ''}
             </span>`}
             <input type="text" value="${escapeHtml(item.name)}" maxlength="${plain ? 20 : 200}" aria-label="${escapeHtml(list.label)} ลำดับที่ ${i + 1}" class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
-            <span class="flex shrink-0 gap-1">
+            <span class="flex w-full shrink-0 justify-end gap-1 sm:w-auto sm:justify-start">
                 <button type="button" data-act="up" title="เลื่อนขึ้น" aria-label="เลื่อนขึ้น" class="h-10 w-10 rounded-lg border border-slate-200 bg-white text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-30"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
                 <button type="button" data-act="down" title="เลื่อนลง" aria-label="เลื่อนลง" class="h-10 w-10 rounded-lg border border-slate-200 bg-white text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-30"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
                 <button type="button" data-act="remove" title="ลบ" aria-label="ลบ" class="h-10 w-10 rounded-lg border border-rose-200 bg-white text-sm text-rose-600 hover:bg-rose-50"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
@@ -3100,6 +3156,8 @@
         const dirty = optionIsDirty(kind, values);
         if (dirty) optionDrafts.set(kind, values); else optionDrafts.delete(kind);
         optionSave.disabled = !dirty || optionSaving;
+        syncOptionTabs();
+        optionRows.querySelectorAll('[data-grip]').forEach(grip => grip.classList.toggle('is-off', !!term));
         setOptionListStatus(dirty ? 'มีการเปลี่ยนแปลงที่ยังไม่บันทึก' : '');
     }
 
@@ -3138,6 +3196,46 @@
     }
 
     optionKindSelect.addEventListener('change', () => { optionSearch.value = ''; renderOptionEditor(); });
+
+    // Drag a row by its grip (mouse, touch or pen). The rows hold the editor's working copy, so moving the
+    // <li> is enough; refreshOptionEditorState renumbers and re-checks the unsaved state afterwards.
+    optionRows.addEventListener('pointerdown', e => {
+        const grip = e.target.closest('[data-grip]');
+        if (!grip || (e.pointerType === 'mouse' && e.button !== 0) || grip.classList.contains('is-off')) return;
+        const row = grip.closest('li');
+        e.preventDefault();
+        // Capture on the list, not the grip: the grip's row is re-inserted while dragging, which would release it.
+        optionRows.setPointerCapture(e.pointerId);
+        row.classList.add('is-dragging');
+        document.body.classList.add('opt-dragging');
+        let y = e.clientY, x = e.clientX, frame = 0;
+        const place = () => {
+            frame = 0;
+            const over = document.elementsFromPoint(x, y).map(el => el.closest('#option-list-rows > li')).find(li => li && li !== row);
+            if (over) {
+                const rows = [...optionRows.children];
+                if (rows.indexOf(row) > rows.indexOf(over)) over.before(row); else over.after(row);
+            }
+            // Scroll the page while the grip is near the top or bottom edge of the window.
+            const edge = 70, top = 90;
+            if (y > innerHeight - edge) scrollBy(0, 14); else if (y < top + edge) scrollBy(0, -14);
+            if (row.classList.contains('is-dragging') && (y > innerHeight - edge || y < top + edge)) frame = requestAnimationFrame(place);
+        };
+        const move = ev => { x = ev.clientX; y = ev.clientY; if (!frame) frame = requestAnimationFrame(place); };
+        const end = () => {
+            optionRows.removeEventListener('pointermove', move);
+            optionRows.removeEventListener('pointerup', end);
+            optionRows.removeEventListener('pointercancel', end);
+            if (optionRows.hasPointerCapture(e.pointerId)) optionRows.releasePointerCapture(e.pointerId);
+            row.classList.remove('is-dragging');
+            document.body.classList.remove('opt-dragging');
+            cancelAnimationFrame(frame);
+            refreshOptionEditorState();
+        };
+        optionRows.addEventListener('pointermove', move);
+        optionRows.addEventListener('pointerup', end);
+        optionRows.addEventListener('pointercancel', end);
+    });
     optionSearch.addEventListener('input', refreshOptionEditorState);
     optionRows.addEventListener('input', refreshOptionEditorState);
     optionRows.addEventListener('click', e => {
