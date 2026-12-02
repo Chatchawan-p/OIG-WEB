@@ -1031,9 +1031,10 @@
             <div id="profileContent" class="hidden space-y-6">
                 <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                     <div class="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3 mb-4">
-                        <h4 class="font-bold text-navy border-b border-slate-200 pb-1 self-start">ข้อมูลยืนยันตัวตน</h4>
+                        <h4 id="profileSectionTitle" class="font-bold text-navy border-b border-slate-200 pb-1 self-start">ข้อมูลยืนยันตัวตน</h4>
                         <div class="flex flex-wrap gap-2">
-                            <button data-requires="members:write" onclick="toggleEditProfile()" class="text-xs bg-slate-100 hover:bg-slate-200 border border-slate-200 px-3 py-1 rounded-md text-navy font-bold shadow-sm transition"><i class="fa-solid fa-pen mr-1"></i> แก้ไขประวัติ</button>
+                            <button type="button" id="btn-back-profile" onclick="setProfileEditing(false)" style="display:none" class="text-xs bg-white hover:bg-slate-100 border border-slate-300 px-3 py-1 rounded-md text-navy font-bold shadow-sm transition"><i class="fa-solid fa-arrow-left mr-1" aria-hidden="true"></i> กลับไปดูข้อมูล</button>
+                            <button type="button" id="btn-edit-profile" data-requires="members:write" onclick="toggleEditProfile()" class="text-xs bg-slate-100 hover:bg-slate-200 border border-slate-200 px-3 py-1 rounded-md text-navy font-bold shadow-sm transition"><i class="fa-solid fa-pen mr-1"></i> แก้ไขประวัติ</button>
                             <button id="btn-delete-member" data-requires="members:delete" onclick="confirmDeleteMember()" class="text-xs bg-rose-50 hover:bg-rose-100 border border-rose-300 px-3 py-1 rounded-md text-rose-600 font-bold shadow-sm transition"><i class="fa-solid fa-trash-can mr-1"></i> ลบข้อมูล</button>
                         </div>
                     </div>
@@ -1110,7 +1111,7 @@
                             </select></div>
                         </div>
                         <div class="flex justify-between items-center border-t pt-4 mt-2">
-                            <button type="button" onclick="document.getElementById('editProfileForm').classList.add('hidden'); document.getElementById('displayProfileView').classList.remove('hidden');" class="text-xs text-slate-500 underline">ยกเลิก</button>
+                            <button type="button" onclick="setProfileEditing(false)" class="text-xs font-bold text-slate-600 border border-slate-300 bg-white hover:bg-slate-100 px-4 py-2.5 rounded-lg">ยกเลิก</button>
                             <button type="submit" class="bg-navy text-gold text-xs px-5 py-2.5 rounded-lg font-bold border border-gold">บันทึกข้อมูล</button>
                         </div>
                     </form>
@@ -3616,6 +3617,7 @@
         if (!modal) return;
 
         modal.classList.replace('hidden', 'flex');
+        setProfileEditing(false);
         if (withPenalties) writeState({ profile: policeId });
         document.getElementById('profileLoading').classList.remove('hidden');
         document.getElementById('profileContent').classList.add('hidden');
@@ -3651,6 +3653,7 @@
     }
 
     function closeProfileModal() {
+        setProfileEditing(false);
         dropState('profile');
         document.getElementById('profileModal').classList.replace('flex', 'hidden');
     }
@@ -3658,7 +3661,8 @@
     function renderProfile(summary, nameHistory) {
         document.getElementById('profileLoading').classList.add('hidden');
         document.getElementById('profileContent').classList.remove('hidden');
-        
+        setProfileEditing(false);
+
         const info = summary.info;
         currentProfileMember = info;
 
@@ -3799,10 +3803,19 @@
         }
     }
 
-    function toggleEditProfile() {
-        document.getElementById('displayProfileView').classList.add('hidden');
-        document.getElementById('editProfileForm').classList.remove('hidden');
+    // The profile modal is either showing the details or the edit form. Every open starts in the details
+    // view; the edit button is hidden with display (not `hidden`) so permission rules keep control of it.
+    function setProfileEditing(on) {
+        document.getElementById('displayProfileView').classList.toggle('hidden', on);
+        document.getElementById('editProfileForm').classList.toggle('hidden', !on);
+        document.getElementById('btn-edit-profile').style.display = on ? 'none' : '';
+        document.getElementById('btn-back-profile').style.display = on ? '' : 'none';
+        document.getElementById('profileSectionTitle').textContent = on ? 'แก้ไขข้อมูลเจ้าหน้าที่' : 'ข้อมูลยืนยันตัวตน';
+        document.getElementById('profileContent').parentElement.scrollTo?.({ top: 0 });
+        if (on) document.getElementById('e_id').focus({ preventScroll: true });
     }
+
+    function toggleEditProfile() { setProfileEditing(true); }
     
     async function saveProfileEdit(e) {
         e.preventDefault();
