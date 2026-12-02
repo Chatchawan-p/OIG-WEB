@@ -11,6 +11,12 @@ import (
 	"time"
 )
 
+// Audit retention bounds. The lower bound stops a typo from wiping the accountability trail.
+const (
+	MinAuditRetentionDays = 30
+	MaxAuditRetentionDays = 3650
+)
+
 // Config contains all process configuration. Secret values must never be logged.
 type Config struct {
 	AppEnv              string
@@ -27,6 +33,8 @@ type Config struct {
 	SwaggerEnabled      bool
 	EvidenceStoragePath string
 	EvidenceMaxBytes    int64
+	// AuditRetentionDays is how long audit logs are kept before MongoDB expires them; 0 keeps them forever.
+	AuditRetentionDays int
 }
 
 func (cfg Config) AllowShortTestPasswords() bool {
@@ -66,6 +74,10 @@ func Load() (Config, error) {
 	cfg.EvidenceMaxBytes, err = strconv.ParseInt(valueOrDefault("EVIDENCE_MAX_BYTES", "5242880"), 10, 64)
 	if err != nil || cfg.EvidenceMaxBytes < 1024 || cfg.EvidenceMaxBytes > 20*1024*1024 {
 		errs = append(errs, errors.New("EVIDENCE_MAX_BYTES must be between 1024 and 20971520"))
+	}
+	cfg.AuditRetentionDays, err = strconv.Atoi(valueOrDefault("AUDIT_RETENTION_DAYS", "365"))
+	if err != nil || (cfg.AuditRetentionDays != 0 && (cfg.AuditRetentionDays < MinAuditRetentionDays || cfg.AuditRetentionDays > MaxAuditRetentionDays)) {
+		errs = append(errs, fmt.Errorf("AUDIT_RETENTION_DAYS must be 0 (keep forever) or between %d and %d", MinAuditRetentionDays, MaxAuditRetentionDays))
 	}
 	if strings.TrimSpace(cfg.EvidenceStoragePath) == "" {
 		errs = append(errs, errors.New("EVIDENCE_STORAGE_PATH is required"))

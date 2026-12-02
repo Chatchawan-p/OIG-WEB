@@ -127,3 +127,29 @@ func TestLoadEnvFilesPrecedence(t *testing.T) {
 		t.Fatalf("expected TEST_VAR_C=process_c, got %q", got)
 	}
 }
+
+func TestAuditRetentionDays(t *testing.T) {
+	cases := []struct {
+		value string
+		want  int
+		ok    bool
+	}{
+		{"", 365, true}, {"0", 0, true}, {"30", 30, true}, {"3650", 3650, true},
+		{"29", 0, false}, {"3651", 0, false}, {"-1", 0, false}, {"abc", 0, false}, {"1.5", 0, false},
+	}
+	for _, tt := range cases {
+		t.Run(tt.value, func(t *testing.T) {
+			setValidEnvironment(t)
+			if tt.value != "" {
+				t.Setenv("AUDIT_RETENTION_DAYS", tt.value)
+			}
+			cfg, err := Load()
+			if tt.ok && (err != nil || cfg.AuditRetentionDays != tt.want) {
+				t.Fatalf("Load() = %d, %v; want %d", cfg.AuditRetentionDays, err, tt.want)
+			}
+			if !tt.ok && (err == nil || !strings.Contains(err.Error(), "AUDIT_RETENTION_DAYS")) {
+				t.Fatalf("expected an AUDIT_RETENTION_DAYS error, got %v", err)
+			}
+		})
+	}
+}

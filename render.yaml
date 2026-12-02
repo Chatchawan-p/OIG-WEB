@@ -24,6 +24,8 @@ services:
         value: /app/data/evidence
       - key: EVIDENCE_MAX_BYTES
         value: "5242880"
+      - key: AUDIT_RETENTION_DAYS
+        value: "365"
       - key: MONGO_DATABASE
         value: oig_prod
       - key: MONGO_URI

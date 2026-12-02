@@ -72,6 +72,10 @@ func run() error {
 	if err := db.EnsureIndexes(startupCtx); err != nil {
 		return fmt.Errorf("mongodb index creation: %w", err)
 	}
+	if err := db.EnsureAuditRetention(startupCtx, cfg.AuditRetentionDays); err != nil {
+		return fmt.Errorf("mongodb audit retention: %w", err)
+	}
+	log.Info("audit log retention", "days", cfg.AuditRetentionDays)
 
 	evidenceStore, err := evidence.NewLocal(cfg.EvidenceStoragePath, cfg.EvidenceMaxBytes)
 	if err != nil {

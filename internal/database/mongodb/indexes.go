@@ -2,6 +2,7 @@ package mongodb
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -82,4 +83,40 @@ func uniqueIndex(name string) *options.IndexOptions {
 
 func namedIndex(name string) *options.IndexOptions {
 	return options.Index().SetName(name)
+}
+
+// auditRetentionIndex is the single-field TTL index that expires old audit logs. It is ascending so it
+// does not collide with the descending ix_audit_logs_created query index.
+const auditRetentionIndex = "ttl_audit_logs_created"
+
+// EnsureAuditRetention makes MongoDB delete audit logs older than days. Zero (or less) keeps them forever
+// and removes the TTL index if an earlier run created one. Changing days updates the existing index in place.
+func (db *Database) EnsureAuditRetention(ctx context.Context, days int) error {
+	collection := db.Collection("audit_logs")
+	if days <= 0 {
+		_, err := collection.Indexes().DropOne(ctx, auditRetentionIndex)
+		var commandErr mongo.CommandError
+		if err != nil && !(errors.As(err, &commandErr) && (commandErr.Code == 27 || commandErr.Code == 26)) {
+			return fmt.Errorf("remove audit retention index: %w", err)
+		}
+		return nil
+	}
+	seconds := int32(days) * 86400
+	_, err := collection.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "created_at", Value: 1}},
+		Options: namedIndex(auditRetentionIndex).SetExpireAfterSeconds(seconds),
+	})
+	if err == nil {
+		return nil
+	}
+	// The index exists with another lifetime (85/86): change it in place instead of failing startup.
+	var commandErr mongo.CommandError
+	if !errors.As(err, &commandErr) || (commandErr.Code != 85 && commandErr.Code != 86) {
+		return fmt.Errorf("create audit retention index: %w", err)
+	}
+	command := bson.D{{Key: "collMod", Value: "audit_logs"}, {Key: "index", Value: bson.D{{Key: "name", Value: auditRetentionIndex}, {Key: "expireAfterSeconds", Value: seconds}}}}
+	if err := db.database.RunCommand(ctx, command).Err(); err != nil {
+		return fmt.Errorf("update audit retention index: %w", err)
+	}
+	return nil
 }
