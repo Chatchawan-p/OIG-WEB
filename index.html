@@ -1692,25 +1692,29 @@
 
     async function logout() {
         const result = await Swal.fire({
-            title: 'ออกจากระบบ?',
+            ...userSettingsDialog,
             icon: 'question',
-            showCancelButton: true,
-            confirmButtonColor: '#d33',
-            confirmButtonText: 'ออกจากระบบ',
-            cancelButtonText: 'ยกเลิก'
+            titleText: 'ต้องการออกจากระบบใช่ไหม?',
+            html: '<p class="text-sm text-slate-600">คุณจะต้องเข้าสู่ระบบอีกครั้งเมื่อกลับมาใช้งาน</p>',
+            confirmButtonText: '<i class="fa-solid fa-right-from-bracket mr-2"></i>ออกจากระบบ',
+            cancelButtonText: 'ใช้งานต่อ',
+            focusCancel: true,
+            preConfirm: async () => {
+                try {
+                    await api('/auth/logout', { method: 'POST' });
+                } catch (e) {
+                    console.warn('Logout server notification:', e);
+                }
+                return true;
+            }
         });
         if (result.isConfirmed) {
-            try {
-                await api('/auth/logout', { method: 'POST' });
-            } catch (e) {
-                console.warn('Logout server notification:', e);
-            }
             accessToken = null;
             localStorage.removeItem('oig_token');
             currentUser = null;
             clearState();
             showUnauthenticatedView();
-            toast.success('ออกจากระบบเรียบร้อยแล้ว');
+            toast.success('ออกจากระบบแล้ว');
         }
     }
 
