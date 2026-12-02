@@ -49,7 +49,7 @@ Failure to validate configuration, reach MongoDB, or create required indexes is 
 
 ## Identity and authorization
 
-The server exchanges Discord authorization codes, validates a random short-lived state cookie, looks up a pre-provisioned internal user by immutable Discord ID, and issues an HS256 JWT with issuer, audience, stable user ID, role, expiry, JTI, and token version. Authentication reloads the user and compares current role/token version, so role changes and logout invalidate old tokens. The callback can set a secure HTTP-only SameSite cookie and redirect only to an allowlisted origin; Authorization Bearer remains supported.
+The server exchanges Discord authorization codes, validates a random short-lived state cookie, looks up a pre-provisioned internal user by immutable Discord ID, and issues an HS256 JWT with issuer, audience, stable user ID, role, expiry, JTI, and token version. Authentication reloads the user and compares the token version, so logout, password changes and Police ID changes invalidate old tokens. The role is always read from the stored user, so a role change applies on the next request without ending the person's session. The callback can set a secure HTTP-only SameSite cookie and redirect only to an allowlisted origin; Authorization Bearer remains supported.
 
 Logout increments the user's token version, revoking all existing access tokens. Refresh tokens are not implemented; the client repeats Discord login after access-token expiry.
 

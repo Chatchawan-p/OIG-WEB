@@ -49,7 +49,9 @@ After redirect, call:
 const currentUser = await api("/auth/me");
 ```
 
-The user must already exist in MongoDB with a Discord ID and one of `Owner`, `Screener`, `Admin`, or `Guest`. Guest can authenticate but cannot use operational APIs. Remove `loginWithPoliceId` entirely.
+For an unregistered Discord account, an OAuth flow started with an allowed `return_to` redirects back with `discord_login_error=account_not_registered`. Display the sign-in error and remove the parameter from the URL. An API callback without `return_to` still responds with HTTP `403`.
+
+The user must already exist in MongoDB with a Discord ID and one of `Owner`, `Screener`, `Admin`, or `Guest`. Guest can authenticate with Discord but cannot use operational APIs or enroll a Passkey.
 
 Logout must call the server before clearing frontend state:
 
@@ -57,6 +59,19 @@ Logout must call the server before clearing frontend state:
 await api("/auth/logout", { method: "POST" });
 accessToken = null;
 ```
+
+## Police ID and password
+
+An Owner can provide `name` and `policeId` as optional strings when creating a user with `POST /users`, alongside `discordId` and `role`. A supplied Police ID is stored as the login identifier in the same operation. Duplicate Discord IDs or Police IDs return `409`. An Admin can still create users under the role policy and receives `403` if the request includes a Police ID.
+
+While signed in with a linked Police ID, send the new password to `PATCH /auth/password` as `{"password":"…"}`. Provide `currentPassword` when changing it. The response refreshes the current session cookie. `GET /auth/me` reports `hasPassword` and `passwordMinLength` for the current environment. Send `{"policeId":"0012","password":"…"}` to `POST /auth/password/login` to sign in. Both requests require an allowed HTTPS origin or loopback HTTP origin and cookies. Invalid credentials return `401` and excess attempts return `429`.
+
+## Police ID and Passkey
+
+Passkey endpoints accept requests from the configured frontend origin. Include cookies on both calls of each ceremony. An Owner links a Police ID with `PATCH /users/:id/police-id` using `{"policeId":"0012"}`. An empty string removes the link. Changing or removing an existing link clears the password and Passkey and revokes its sessions. `GET /auth/me` returns `policeId` when linked and `hasPasskey` for the current session.
+
+- **Enrollment** calls `POST /auth/passkey/register/begin` while signed in, passes the response's `data.publicKey` to WebAuthn creation, and posts the credential JSON to `POST /auth/passkey/register/finish`.
+- **Login** calls `POST /auth/passkey/login/begin` with `{"policeId":"0012"}`, passes `data.publicKey` to WebAuthn authentication, and posts the assertion JSON to `POST /auth/passkey/login/finish`. Success sets the OIG cookie and returns the current user. A missing, expired, invalid, or reused proof returns `401`. The begin response uses discoverable options for every well-formed Police ID.
 
 ## Roster and profile
 
@@ -159,7 +174,7 @@ const audit = await api("/audit-logs?page=1&limit=50");
 const departments = await api("/metadata/departments");
 ```
 
-Catalog writes and penalty-type writes are restricted to Owner/Admin. Role changes follow a stricter Owner/Screener hierarchy. The frontend should use 403 responses as the authority rather than locally cached roles.
+Catalog writes and penalty-type writes are restricted to Owner/Admin. Role changes follow a stricter Owner/Admin hierarchy. The frontend should use 403 responses as the authority rather than locally cached roles.
 
 ## Error handling
 

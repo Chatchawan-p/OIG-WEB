@@ -24,6 +24,7 @@ type PenaltyRule struct {
 type User struct {
 	ID        string    `json:"id"`
 	DiscordID string    `json:"discordId"`
+	PoliceID  string    `json:"policeId,omitempty"`
 	Name      string    `json:"name"`
 	Avatar    string    `json:"avatar,omitempty"`
 	Role      string    `json:"role"`
@@ -35,10 +36,15 @@ type UpdateRoleRequest struct {
 	Role string `json:"role" binding:"required" enums:"Screener,Admin,Guest"`
 }
 
+type RenameUserRequest struct {
+	Name string `json:"name" binding:"required" example:"Officer Name"`
+}
+
 type CreateUserRequest struct {
 	DiscordID string `json:"discordId" binding:"required" example:"123456789012345678"`
 	Role      string `json:"role" binding:"required" enums:"Screener,Admin,Guest"`
 	Name      string `json:"name,omitempty" example:"Officer Name"`
+	PoliceID  string `json:"policeId,omitempty" example:"0012"`
 }
 
 type UserList struct {

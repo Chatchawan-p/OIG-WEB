@@ -23,6 +23,8 @@ type RuleCommand struct {
 }
 
 type AdminService struct {
+	permissions   repository.RolePermissionRepository
+	options       repository.OptionRepository
 	users         repository.UserRepository
 	catalog       repository.CatalogRepository
 	audits        repository.AuditRepository
@@ -33,7 +35,7 @@ type AdminService struct {
 }
 
 func NewAdminService(store repository.Store, policy *authz.Policy, now Clock) *AdminService {
-	return &AdminService{users: store, catalog: store, audits: store, metadata: store, announcements: store, policy: policy, now: now}
+	return &AdminService{permissions: store, options: store, users: store, catalog: store, audits: store, metadata: store, announcements: store, policy: policy, now: now}
 }
 
 func validateRule(command RuleCommand) (RuleCommand, error) {
@@ -62,14 +64,14 @@ func validateRule(command RuleCommand) (RuleCommand, error) {
 }
 
 func (s *AdminService) ListRules(ctx context.Context, actor model.User) ([]model.PenaltyRule, error) {
-	if !s.policy.Can(actor.Role, authz.ReadCatalog) {
+	if !s.policy.Allows(ctx, actor.Role, authz.ReadCatalog) {
 		return nil, apperror.ErrForbidden
 	}
 	return s.catalog.ListPenaltyRules(ctx)
 }
 
 func (s *AdminService) CreateRule(ctx context.Context, actor model.User, command RuleCommand) (model.PenaltyRule, error) {
-	if !s.policy.Can(actor.Role, authz.WriteCatalog) {
+	if !s.policy.Allows(ctx, actor.Role, authz.WriteCatalog) {
 		return model.PenaltyRule{}, apperror.ErrForbidden
 	}
 	command, err := validateRule(command)
@@ -93,7 +95,7 @@ func (s *AdminService) CreateRule(ctx context.Context, actor model.User, command
 }
 
 func (s *AdminService) UpdateRule(ctx context.Context, actor model.User, ruleID string, command RuleCommand) (model.PenaltyRule, error) {
-	if !s.policy.Can(actor.Role, authz.WriteCatalog) {
+	if !s.policy.Allows(ctx, actor.Role, authz.WriteCatalog) {
 		return model.PenaltyRule{}, apperror.ErrForbidden
 	}
 	command, err := validateRule(command)
@@ -114,7 +116,7 @@ func (s *AdminService) UpdateRule(ctx context.Context, actor model.User, ruleID 
 }
 
 func (s *AdminService) DeleteRule(ctx context.Context, actor model.User, ruleID string) error {
-	if !s.policy.Can(actor.Role, authz.WriteCatalog) {
+	if !s.policy.Allows(ctx, actor.Role, authz.WriteCatalog) {
 		return apperror.ErrForbidden
 	}
 	now := s.now()
@@ -126,10 +128,16 @@ func (s *AdminService) DeleteRule(ctx context.Context, actor model.User, ruleID 
 }
 
 func (s *AdminService) ListUsers(ctx context.Context, actor model.User, page repository.Page) ([]model.User, int64, error) {
-	if !s.policy.Can(actor.Role, authz.ReadUsers) {
+	if !s.policy.Allows(ctx, actor.Role, authz.ReadUsers) {
 		return nil, 0, apperror.ErrForbidden
 	}
-	return s.users.ListUsers(ctx, page)
+	users, total, err := s.users.ListUsers(ctx, page)
+	if actor.Role != model.RoleOwner {
+		for i := range users {
+			users[i].PoliceID = ""
+		}
+	}
+	return users, total, err
 }
 
 func parseRole(value string) (model.Role, bool) {
@@ -142,7 +150,7 @@ func parseRole(value string) (model.Role, bool) {
 }
 
 func (s *AdminService) UpdateUserRole(ctx context.Context, actor model.User, targetID, roleValue string) (model.User, error) {
-	if !s.policy.Can(actor.Role, authz.WriteUserRoles) {
+	if !s.policy.Allows(ctx, actor.Role, authz.WriteUserRoles) {
 		return model.User{}, apperror.ErrForbidden
 	}
 	role, ok := parseRole(roleValue)
@@ -161,35 +169,74 @@ func (s *AdminService) UpdateUserRole(ctx context.Context, actor model.User, tar
 	if err != nil {
 		return model.User{}, err
 	}
-	return s.users.UpdateUserRoleWithAudit(ctx, targetID, role, now, audit)
+	updated, err := s.users.UpdateUserRoleWithAudit(ctx, targetID, role, now, audit)
+	if actor.Role != model.RoleOwner {
+		updated.PoliceID = ""
+	}
+	return updated, err
+}
+
+func (s *AdminService) RenameUser(ctx context.Context, actor model.User, targetID, displayName string) (model.User, error) {
+	if actor.Role != model.RoleOwner {
+		return model.User{}, apperror.ErrForbidden
+	}
+	name, err := trimLimited(displayName, 100)
+	if err != nil || name == "" {
+		return model.User{}, &apperror.ValidationError{Details: []apperror.FieldError{{Field: "name", Message: "must contain 1 to 100 characters"}}}
+	}
+	target, err := s.users.FindUserByID(ctx, targetID)
+	if err != nil || target.DisplayName == name {
+		return target, err
+	}
+	audit, err := newAudit(actor, "user.name_changed", "user", targetID, fmt.Sprintf("เปลี่ยนชื่อบัญชีจาก %q เป็น %q", target.DisplayName, name), s.now())
+	if err != nil {
+		return model.User{}, err
+	}
+	return s.users.RenameUserWithAudit(ctx, target, name, audit)
 }
 
 func (s *AdminService) ListAuditLogs(ctx context.Context, actor model.User, filter repository.AuditFilter) ([]model.AuditLog, int64, error) {
-	if !s.policy.Can(actor.Role, authz.ReadAudit) {
+	if !s.policy.Allows(ctx, actor.Role, authz.ReadAudit) {
 		return nil, 0, apperror.ErrForbidden
 	}
 	return s.audits.ListAuditLogs(ctx, filter)
 }
 
 func (s *AdminService) Departments(ctx context.Context, actor model.User) ([]string, error) {
-	if !s.policy.Can(actor.Role, authz.ReadMetadata) {
+	if !s.policy.Allows(ctx, actor.Role, authz.ReadMetadata) {
 		return nil, apperror.ErrForbidden
 	}
 	stored, err := s.metadata.ListDepartments(ctx)
 	if err != nil {
 		return nil, err
 	}
-	// Legacy always offered these three departments even before any member used them.
-	merged := uniqueStrings(append(append([]string{}, DefaultDepartments...), stored...))
-	sort.Strings(merged)
-	return merged, nil
+	// The Owner-managed departments keep their configured order; any other department that members
+	// already carry follows alphabetically. "-" is the "none" placeholder, never a department.
+	configured, err := s.loadOptionList(ctx, optionSpecs[2])
+	if err != nil {
+		return nil, err
+	}
+	extras := make([]string, 0, len(stored))
+	for _, department := range uniqueStrings(stored) {
+		if department != "-" {
+			extras = append(extras, department)
+		}
+	}
+	sort.Strings(extras)
+	names := make([]string, 0, len(configured.Items)+len(extras))
+	for _, item := range configured.Items {
+		names = append(names, item.Name)
+	}
+	return uniqueStrings(append(names, extras...)), nil
 }
 
 // DefaultDepartments are the departments the legacy forms always offered.
 var DefaultDepartments = []string{
-	"สำนักงานสอบสวนกลาง - F.I.B",
 	"นครบาล - Metropolitant",
+	"กองบินตำรวจ",
+	"กองบังคับการศึกษา - P.E.D",
 	"เชอร์รีฟ - Sheriff",
+	"สำนักงานสอบสวนกลาง - F.I.B",
 }
 
 // placeholderNamePrefix marks users added by Discord ID before they ever logged in.
@@ -197,25 +244,38 @@ const placeholderNamePrefix = "User ID: "
 
 var discordIDPattern = regexp.MustCompile(`^[0-9]{17,20}$`)
 
-// CreateUser adds a user by Discord ID with the given role, as the legacy "adjust role" form
-// did for unknown IDs. The same hierarchy as role changes applies: nobody can create an Owner,
-// and a Screener may only create Admin or Guest users.
-func (s *AdminService) CreateUser(ctx context.Context, actor model.User, discordID, roleValue, displayName string) (model.User, error) {
-	if !s.policy.Can(actor.Role, authz.WriteUserRoles) {
+type CreateUserCommand struct {
+	DiscordID   string
+	Role        string
+	DisplayName string
+	PoliceID    string
+}
+
+// CreateUser provisions a Discord-backed account under the role hierarchy.
+// Only an Owner can link a Police ID when creating the account.
+func (s *AdminService) CreateUser(ctx context.Context, actor model.User, command CreateUserCommand) (model.User, error) {
+	if !s.policy.Allows(ctx, actor.Role, authz.WriteUserRoles) {
+		return model.User{}, apperror.ErrForbidden
+	}
+	policeID := strings.TrimSpace(command.PoliceID)
+	if policeID != "" && actor.Role != model.RoleOwner {
 		return model.User{}, apperror.ErrForbidden
 	}
 	validation := &apperror.ValidationError{}
-	discordID = strings.TrimSpace(discordID)
+	discordID := strings.TrimSpace(command.DiscordID)
 	if !discordIDPattern.MatchString(discordID) {
 		validation.Add("discordId", "must be a Discord user ID of 17 to 20 digits")
 	}
-	role, ok := parseRole(roleValue)
+	role, ok := parseRole(command.Role)
 	if !ok {
 		validation.Add("role", "must be Screener, Admin, or Guest")
 	}
-	displayName, err := trimLimited(displayName, 100)
+	displayName, err := trimLimited(command.DisplayName, 100)
 	if err != nil {
 		validation.Add("name", err.Error())
+	}
+	if policeID != "" && !policeIDPattern.MatchString(policeID) {
+		validation.Details = append(validation.Details, invalidPoliceID().Details...)
 	}
 	if err := validation.OrNil(); err != nil {
 		return model.User{}, err
@@ -223,7 +283,8 @@ func (s *AdminService) CreateUser(ctx context.Context, actor model.User, discord
 	if !s.policy.CanChangeRole(actor, model.User{Role: model.RoleGuest}, role) {
 		return model.User{}, apperror.ErrForbidden
 	}
-	if displayName == "" {
+	managedName := displayName != ""
+	if !managedName {
 		displayName = placeholderNamePrefix + discordID
 	}
 	userID, err := id.New("usr")
@@ -231,8 +292,12 @@ func (s *AdminService) CreateUser(ctx context.Context, actor model.User, discord
 		return model.User{}, err
 	}
 	now := s.now()
-	user := model.User{UserID: userID, DiscordID: discordID, DisplayName: displayName, Role: role, CreatedAt: now, UpdatedAt: now}
-	audit, err := newAudit(actor, "user.created", "user", userID, fmt.Sprintf("เพิ่มยศให้ %s (%s) เป็น %s", displayName, discordID, role), now)
+	user := model.User{UserID: userID, DiscordID: discordID, PoliceID: policeID, DisplayName: displayName, DisplayNameManaged: managedName, Role: role, CreatedAt: now, UpdatedAt: now}
+	description := fmt.Sprintf("เพิ่มยศให้ %s (%s) เป็น %s", displayName, discordID, role)
+	if policeID != "" {
+		description += " พร้อมผูก Police ID สำหรับเข้าสู่ระบบ"
+	}
+	audit, err := newAudit(actor, "user.created", "user", userID, description, now)
 	if err != nil {
 		return model.User{}, err
 	}

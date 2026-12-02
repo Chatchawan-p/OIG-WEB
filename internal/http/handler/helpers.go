@@ -65,19 +65,19 @@ func parseGenerationRange(value string) (*int, *int, error) {
 	return &min, &max, nil
 }
 
-func allowedReturnURL(raw string, origins []string) (string, bool) {
+func allowedReturnURL(raw string, origins []string) *url.URL {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || !parsed.IsAbs() || parsed.User != nil {
-		return "", false
+		return nil
 	}
 	if strings.HasPrefix(parsed.Path, "/api/v1/auth/discord/callback") {
-		return "", false
+		return nil
 	}
 	origin := parsed.Scheme + "://" + parsed.Host
 	for _, allowed := range origins {
 		if origin == allowed {
-			return parsed.String(), true
+			return parsed
 		}
 	}
-	return "", false
+	return nil
 }

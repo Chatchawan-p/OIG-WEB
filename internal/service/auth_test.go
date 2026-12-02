@@ -85,6 +85,26 @@ func TestCallbackMissingAuthorizationCode(t *testing.T) {
 	}
 }
 
+func TestDiscordProfileDoesNotOverwriteAnAssignedName(t *testing.T) {
+	ctx := context.Background()
+	store := memory.New()
+	user := model.User{UserID: "usr_test", DiscordID: "100000000000000001", Role: model.RoleAdmin, DisplayName: "User ID: 100000000000000001"}
+	store.SeedUsers(user)
+	chosen := "User ID: ชื่อที่กำหนดเอง"
+	renamed, err := store.RenameUserWithAudit(ctx, user, chosen, model.AuditLog{CreatedAt: fixedTime()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth := NewAuthService(store, oauth2.Config{}, "", "test-secret-012345678901234567890", time.Hour, fixedTime)
+	identity := DiscordIdentity{ID: user.DiscordID, Username: "Discord name", Avatar: "fixture-avatar"}
+	auth.syncProfile(ctx, user, identity)
+	auth.syncProfile(ctx, renamed, identity)
+	stored, err := store.FindUserByID(ctx, user.UserID)
+	if err != nil || stored.DisplayName != chosen || !strings.HasSuffix(stored.AvatarURL, "/fixture-avatar.png") {
+		t.Fatalf("Discord sync returned %+v, %v", stored, err)
+	}
+}
+
 type roundTripperFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) {

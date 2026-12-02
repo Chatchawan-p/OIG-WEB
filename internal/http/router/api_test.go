@@ -1,6 +1,7 @@
 package router
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -28,6 +29,14 @@ func apiClock() time.Time { return apiTestNow }
 
 func buildAPIRouter(t *testing.T, role model.Role) (*gin.Engine, string) {
 	t.Helper()
+	engine, token, _ := buildAPITestFixture(t, role)
+	return engine, token
+}
+
+const apiTestSecret = "01234567890123456789012345678901"
+
+func buildAPITestFixture(t *testing.T, role model.Role) (*gin.Engine, string, *memory.Store) {
+	t.Helper()
 	store := memory.New()
 	user := model.User{UserID: "usr_test", DiscordID: "discord_test", DisplayName: "Tester", Role: role}
 	store.SeedUsers(user)
@@ -37,20 +46,119 @@ func buildAPIRouter(t *testing.T, role model.Role) (*gin.Engine, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	secret := "01234567890123456789012345678901"
-	authService := service.NewAuthService(store, oauth2.Config{ClientID: "client", RedirectURL: "http://localhost:18080/api/v1/auth/discord/callback", Endpoint: oauth2.Endpoint{AuthURL: "https://discord.example/authorize", TokenURL: "https://discord.example/token"}}, "https://discord.example/users/@me", secret, 15*time.Minute, apiClock)
+	authService := service.NewAuthService(store, oauth2.Config{ClientID: "client", RedirectURL: "http://localhost:18080/api/v1/auth/discord/callback", Endpoint: oauth2.Endpoint{AuthURL: "https://discord.example/authorize", TokenURL: "https://discord.example/token"}}, "https://discord.example/users/@me", apiTestSecret, 15*time.Minute, apiClock)
+	passkeys, err := service.NewPasskeyService(store, authService, "http://localhost:3000")
+	if err != nil {
+		t.Fatal(err)
+	}
 	memberService := service.NewMemberService(store, policy, apiClock)
 	penaltyService := service.NewPenaltyService(store, evidenceStore, policy, apiClock)
 	adminService := service.NewAdminService(store, policy, apiClock)
 	cfg := config.Config{AppEnv: "test", CORSAllowedOrigins: []string{"http://localhost:3000"}, JWTExpiration: 15 * time.Minute, EvidenceMaxBytes: 1024}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	router := New(cfg, log, checkerStub{}, Dependencies{Auth: authService, Members: memberService, Penalties: penaltyService, Admin: adminService, Policy: policy})
-	claims := service.TokenClaims{Role: role, TokenVersion: 0, RegisteredClaims: jwt.RegisteredClaims{Issuer: "oig-api", Subject: user.UserID, Audience: jwt.ClaimStrings{"oig-frontend"}, IssuedAt: jwt.NewNumericDate(apiTestNow), ExpiresAt: jwt.NewNumericDate(apiTestNow.Add(15 * time.Minute))}}
-	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(secret))
+	router := New(cfg, log, checkerStub{}, Dependencies{Auth: authService, Passkey: passkeys, Password: service.NewPasswordService(store, authService, false), Members: memberService, Penalties: penaltyService, Admin: adminService, Policy: policy})
+	return router, apiTestToken(t, user), store
+}
+
+func apiTestToken(t *testing.T, user model.User) string {
+	t.Helper()
+	claims := service.TokenClaims{Role: user.Role, TokenVersion: user.TokenVersion, RegisteredClaims: jwt.RegisteredClaims{Issuer: "oig-api", Subject: user.UserID, Audience: jwt.ClaimStrings{"oig-frontend"}, IssuedAt: jwt.NewNumericDate(apiTestNow), ExpiresAt: jwt.NewNumericDate(apiTestNow.Add(15 * time.Minute))}}
+	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(apiTestSecret))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return router, token
+	return token
+}
+
+func TestPasskeyHTTPRoutes(t *testing.T) {
+	engine, token := buildAPIRouter(t, model.RoleOwner)
+	request := func(method, path, origin, bearer, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Content-Type", "application/json")
+		if bearer != "" {
+			req.Header.Set("Authorization", "Bearer "+bearer)
+		}
+		result := httptest.NewRecorder()
+		engine.ServeHTTP(result, req)
+		return result
+	}
+	const origin = "http://localhost:3000"
+	const login = "/api/v1/auth/passkey/login/"
+	const registration = "/api/v1/auth/passkey/register/"
+	const policeID = `{"policeId":"0012"}`
+	if resp := request(http.MethodPost, login+"begin", "https://different.example", "", policeID); resp.Code != http.StatusForbidden {
+		t.Fatalf("cross-origin begin got %d: %s", resp.Code, resp.Body)
+	}
+	if resp := request(http.MethodPost, registration+"begin", origin, "", ""); resp.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous registration got %d: %s", resp.Code, resp.Body)
+	}
+	if resp := request(http.MethodPost, registration+"begin", origin, token, ""); resp.Code != http.StatusForbidden {
+		t.Fatalf("registration without a link got %d: %s", resp.Code, resp.Body)
+	}
+	if resp := request(http.MethodPatch, "/api/v1/users/usr_test/police-id", origin, token, policeID); resp.Code != http.StatusOK {
+		t.Fatalf("Police ID link got %d: %s", resp.Code, resp.Body)
+	}
+	for _, path := range []string{login, registration} {
+		resp := request(http.MethodPost, path+"begin", origin, token, policeID)
+		cookies := resp.Result().Cookies()
+		if resp.Code != http.StatusOK || !strings.Contains(resp.Body.String(), `"userVerification":"required"`) ||
+			len(cookies) != 1 || !cookies[0].HttpOnly || cookies[0].Path != strings.TrimSuffix(path, "/") ||
+			cookies[0].MaxAge != int(service.PasskeyTimeout.Seconds()) || resp.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("unexpected response from %s: %d, %s, headers=%v", path, resp.Code, resp.Body, resp.Header())
+		}
+	}
+	if resp := request(http.MethodPost, login+"finish", origin, "", `{}`); resp.Code != http.StatusUnauthorized {
+		t.Fatalf("missing assertion or state got %d: %s", resp.Code, resp.Body)
+	}
+}
+
+func TestPasswordHTTPSetupAndLogin(t *testing.T) {
+	engine, token := buildAPIRouter(t, model.RoleOwner)
+	request := func(method, path, origin, bearer, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", origin)
+		if bearer != "" {
+			req.Header.Set("Authorization", "Bearer "+bearer)
+		}
+		response := httptest.NewRecorder()
+		engine.ServeHTTP(response, req)
+		return response
+	}
+	const origin = "http://localhost:3000"
+	const setup = "/api/v1/auth/password"
+	const login = "/api/v1/auth/password/login"
+	const testSecret = "synthetic test password"
+	const newPassword = `{"password":"` + testSecret + `"}`
+	if res := request(http.MethodPatch, setup, origin, "", newPassword); res.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated setup returned %d", res.Code)
+	}
+	if res := request(http.MethodPatch, setup, origin, token, newPassword); res.Code != http.StatusForbidden {
+		t.Fatalf("unlinked setup returned %d", res.Code)
+	}
+	if res := request(http.MethodPatch, "/api/v1/users/usr_test/police-id", origin, token, `{"policeId":"0012"}`); res.Code != http.StatusOK {
+		t.Fatalf("Police ID link returned %d: %s", res.Code, res.Body)
+	}
+	if res := request(http.MethodPatch, setup, origin, token, newPassword); res.Code != http.StatusOK ||
+		!strings.Contains(res.Body.String(), `"hasPassword":true`) || !strings.Contains(res.Body.String(), `"passwordMinLength":15`) {
+		t.Fatalf("password setup returned %d: %s", res.Code, res.Body)
+	}
+	const credentials = `{"policeId":"0012","password":"` + testSecret + `"}`
+	if res := request(http.MethodPost, login, "", "", credentials); res.Code != http.StatusForbidden {
+		t.Fatalf("login with missing origin returned %d", res.Code)
+	}
+	if res := request(http.MethodPost, login, origin, "", `{"policeId":"0012","password":"wrong synthetic password"}`); res.Code != http.StatusUnauthorized || len(res.Result().Cookies()) != 0 {
+		t.Fatalf("wrong password returned %d or received a cookie", res.Code)
+	}
+	res := request(http.MethodPost, login, origin, "", credentials)
+	cookies := res.Result().Cookies()
+	if res.Code != http.StatusOK || len(cookies) != 1 || cookies[0].Name != "oig_access_token" || !cookies[0].HttpOnly {
+		t.Fatalf("password login returned %d without an OIG cookie: %s", res.Code, res.Body)
+	}
+	if body := res.Body.String(); strings.Contains(body, testSecret) || strings.Contains(body, "passwordHash") || strings.Contains(body, cookies[0].Value) {
+		t.Fatal("password login returned secret data")
+	}
 }
 
 func TestMemberListResponseCompatibility(t *testing.T) {
@@ -69,6 +177,40 @@ func TestMemberListResponseCompatibility(t *testing.T) {
 	data, ok := payload["data"].(map[string]any)
 	if !ok || data["items"] == nil || data["groupedByGeneration"] == nil || data["pagination"] == nil {
 		t.Fatalf("response contract missing fields: %s", recorder.Body.String())
+	}
+}
+
+func TestUserCreationAcceptsOptionalPoliceIDAndName(t *testing.T) {
+	engine, token := buildAPIRouter(t, model.RoleOwner)
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/users", strings.NewReader(`{"discordId":"100000000000000001","name":"Test Officer","policeId":"0012","role":"Admin"}`))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "Bearer "+token)
+	recorder := httptest.NewRecorder()
+	engine.ServeHTTP(recorder, request)
+	if body := recorder.Body.String(); recorder.Code != http.StatusCreated || !strings.Contains(body, `"policeId":"0012"`) || !strings.Contains(body, `"name":"Test Officer"`) {
+		t.Fatalf("user creation returned %d: %s", recorder.Code, body)
+	}
+}
+
+func TestRenameOwnerAccountAndKeepRoleLocked(t *testing.T) {
+	engine, token := buildAPIRouter(t, model.RoleOwner)
+	request := func(method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		result := httptest.NewRecorder()
+		engine.ServeHTTP(result, req)
+		return result
+	}
+	if res := request(http.MethodPatch, "/api/v1/users/usr_test/name", `{"name":"New Owner Name"}`); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"name":"New Owner Name"`) {
+		t.Fatalf("rename returned %d: %s", res.Code, res.Body)
+	}
+	if res := request(http.MethodPatch, "/api/v1/users/usr_test/role", `{"role":"Admin"}`); res.Code != http.StatusForbidden {
+		t.Fatalf("changing the Owner role returned %d", res.Code)
+	}
+	if res := request(http.MethodGet, "/api/v1/auth/me", ""); res.Code != http.StatusOK ||
+		!strings.Contains(res.Body.String(), `"name":"New Owner Name"`) || !strings.Contains(res.Body.String(), `"role":"Owner"`) {
+		t.Fatalf("current session returned %d: %s", res.Code, res.Body)
 	}
 }
 
@@ -293,6 +435,66 @@ func TestOAuthCallbackMissingCode(t *testing.T) {
 	}
 }
 
+type discordTestTransport func(*http.Request) (*http.Response, error)
+
+func (f discordTestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func TestDiscordCallbackReturnTo(t *testing.T) {
+	engine, _ := buildAPIRouter(t, model.RoleAdmin)
+	const frontend = "http://localhost:3000/?tab=home#top"
+	for _, tc := range []struct {
+		name, discordID, returnTo, location string
+		status                              int
+		setsAccessCookie                    bool
+	}{
+		{"unregistered browser login", "unregistered", frontend, "http://localhost:3000/?discord_login_error=account_not_registered&tab=home#top", http.StatusSeeOther, false},
+		{"unregistered API login", "unregistered", "", "", http.StatusForbidden, false},
+		{"unregistered with disallowed return", "unregistered", "https://other.example/", "", http.StatusForbidden, false},
+		{"registered browser login", "discord_test", frontend, frontend, http.StatusSeeOther, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &http.Client{Transport: discordTestTransport(func(req *http.Request) (*http.Response, error) {
+				var body string
+				switch req.URL.Path {
+				case "/token":
+					body = `{"access_token":"mock_token","token_type":"Bearer"}`
+				case "/users/@me":
+					body = `{"id":"` + tc.discordID + `","username":"test"}`
+				default:
+					t.Fatalf("unexpected Discord route %s", req.URL.Path)
+				}
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/discord/callback?code=mock_code&state=mock_state", nil)
+			request = request.WithContext(context.WithValue(request.Context(), oauth2.HTTPClient, client))
+			request.AddCookie(&http.Cookie{Name: "oig_oauth_state", Value: "mock_state"})
+			if tc.returnTo != "" {
+				request.AddCookie(&http.Cookie{Name: "oig_return_to", Value: url.QueryEscape(tc.returnTo)})
+			}
+			recorder := httptest.NewRecorder()
+			engine.ServeHTTP(recorder, request)
+			if recorder.Code != tc.status || recorder.Header().Get("Location") != tc.location {
+				t.Fatalf("status=%d, location=%q, body=%s", recorder.Code, recorder.Header().Get("Location"), recorder.Body)
+			}
+			cookies := make(map[string]*http.Cookie)
+			for _, cookie := range recorder.Result().Cookies() {
+				cookies[cookie.Name] = cookie
+			}
+			if (cookies["oig_access_token"] != nil) != tc.setsAccessCookie {
+				t.Fatal("unexpected access cookie state")
+			}
+			if state := cookies["oig_oauth_state"]; state == nil || state.MaxAge >= 0 {
+				t.Fatal("expected state cookie to be cleared")
+			}
+			if destination := cookies["oig_return_to"]; tc.returnTo != "" && (destination == nil || destination.MaxAge >= 0) {
+				t.Fatal("expected return cookie to be cleared")
+			}
+		})
+	}
+}
+
 func TestJWTValidationBearerAndCookie(t *testing.T) {
 	router, token := buildAPIRouter(t, model.RoleAdmin)
 
@@ -353,17 +555,17 @@ func TestJWTValidationExpired(t *testing.T) {
 }
 
 func TestRoleAuthorizationHierarchy(t *testing.T) {
+	routerScreener, tokenScreener := buildAPIRouter(t, model.RoleScreener)
 	routerAdmin, tokenAdmin := buildAPIRouter(t, model.RoleAdmin)
 	routerOwner, tokenOwner := buildAPIRouter(t, model.RoleOwner)
 
-	// Admin trying to write user roles -> forbidden
-	reqAdmin := httptest.NewRequest(http.MethodPatch, "/api/v1/users/usr_target/role", strings.NewReader(`{"role":"Guest"}`))
-	reqAdmin.Header.Set("Authorization", "Bearer "+tokenAdmin)
-	reqAdmin.Header.Set("Content-Type", "application/json")
-	recAdmin := httptest.NewRecorder()
-	routerAdmin.ServeHTTP(recAdmin, reqAdmin)
-	if recAdmin.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 Forbidden for Admin role change, got %d (body: %s)", recAdmin.Code, recAdmin.Body.String())
+	// Screener trying to write user roles -> forbidden
+	if got := doJSON(routerScreener, http.MethodPatch, "/api/v1/users/usr_target/role", tokenScreener, `{"role":"Guest"}`).Code; got != http.StatusForbidden {
+		t.Fatalf("expected 403 Forbidden for Screener role change, got %d", got)
+	}
+	// Admin passes authorization; the unknown target is reported as missing.
+	if got := doJSON(routerAdmin, http.MethodPatch, "/api/v1/users/usr_target/role", tokenAdmin, `{"role":"Guest"}`).Code; got != http.StatusNotFound {
+		t.Fatalf("expected 404 for Admin role change of an unknown user, got %d", got)
 	}
 
 	// Owner reading users -> allowed
@@ -442,8 +644,15 @@ func TestUserCreationRoute(t *testing.T) {
 		t.Fatalf("invalid ID status = %d, want 400", got)
 	}
 	admin, adminToken := buildAPIRouter(t, model.RoleAdmin)
-	if got := doJSON(admin, http.MethodPost, "/api/v1/users", adminToken, body).Code; got != http.StatusForbidden {
-		t.Fatalf("admin create status = %d, want 403", got)
+	if got := doJSON(admin, http.MethodPost, "/api/v1/users", adminToken, body).Code; got != http.StatusCreated {
+		t.Fatalf("admin create status = %d, want 201", got)
+	}
+	if got := doJSON(admin, http.MethodPost, "/api/v1/users", adminToken, `{"discordId":"223456789012345678","role":"Screener"}`).Code; got != http.StatusForbidden {
+		t.Fatalf("admin create Screener status = %d, want 403", got)
+	}
+	screener, screenerToken := buildAPIRouter(t, model.RoleScreener)
+	if got := doJSON(screener, http.MethodPost, "/api/v1/users", screenerToken, body).Code; got != http.StatusForbidden {
+		t.Fatalf("screener create status = %d, want 403", got)
 	}
 }
 
@@ -468,5 +677,23 @@ func TestPenaltyTypeBehaviorRoutes(t *testing.T) {
 	screener, screenerToken := buildAPIRouter(t, model.RoleScreener)
 	if got := doJSON(screener, http.MethodPatch, "/api/v1/penalty-types/x", screenerToken, `{"behavior":{}}`).Code; got != http.StatusForbidden {
 		t.Fatalf("screener patch status = %d, want 403", got)
+	}
+}
+
+func TestMemberListFiltersByUnitAcrossLegacySpellings(t *testing.T) {
+	engine, token, store := buildAPITestFixture(t, model.RoleAdmin)
+	store.SeedMembers(
+		model.PoliceMember{MemberID: "mem_a", PoliceID: "7001", Generation: 70, FullName: "A", Unit: "D.O.A"},
+		model.PoliceMember{MemberID: "mem_b", PoliceID: "7002", Generation: 70, FullName: "B", Unit: "DOA"},
+		model.PoliceMember{MemberID: "mem_c", PoliceID: "7003", Generation: 70, FullName: "C", Unit: "S.W.A.T"},
+		model.PoliceMember{MemberID: "mem_d", PoliceID: "7004", Generation: 70, FullName: "D", Unit: "-"},
+	)
+	response := doJSON(engine, http.MethodGet, "/api/v1/members?unitFilter=DOA", token, "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", response.Code, response.Body)
+	}
+	body := response.Body.String()
+	if !strings.Contains(body, `"policeId":"7001"`) || !strings.Contains(body, `"policeId":"7002"`) || strings.Contains(body, `"policeId":"7003"`) || strings.Contains(body, `"policeId":"7004"`) {
+		t.Fatalf("unit filter returned the wrong members: %s", body)
 	}
 }

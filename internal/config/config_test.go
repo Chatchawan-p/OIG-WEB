@@ -37,6 +37,26 @@ func TestLoadValidConfiguration(t *testing.T) {
 	}
 }
 
+func TestAllowShortTestPasswords(t *testing.T) {
+	for _, tc := range []struct {
+		environment, database string
+		want                  bool
+	}{
+		{"test", "oig_test", true},
+		{"development", "oig_test", true},
+		{"development", "oig_dev", false},
+		{"production", "oig_test", false},
+		{"staging", "oig_test", false},
+	} {
+		t.Run(tc.environment+"/"+tc.database, func(t *testing.T) {
+			cfg := Config{AppEnv: tc.environment, MongoDatabase: tc.database}
+			if got := cfg.AllowShortTestPasswords(); got != tc.want {
+				t.Fatalf("AllowShortTestPasswords() = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestLoadRejectsUnsafeConfiguration(t *testing.T) {
 	setValidEnvironment(t)
 	t.Setenv("JWT_SECRET", "short")

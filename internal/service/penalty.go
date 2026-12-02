@@ -63,7 +63,7 @@ func NewPenaltyService(repo penaltyStore, evidenceStore evidence.Storage, policy
 }
 
 func (s *PenaltyService) ListTypes(ctx context.Context, actor model.User) ([]model.PenaltyType, error) {
-	if !s.policy.Can(actor.Role, authz.ReadPenaltyTypes) {
+	if !s.policy.Allows(ctx, actor.Role, authz.ReadPenaltyTypes) {
 		return nil, apperror.ErrForbidden
 	}
 	return s.repo.ListPenaltyTypes(ctx)
@@ -72,7 +72,7 @@ func (s *PenaltyService) ListTypes(ctx context.Context, actor model.User) ([]mod
 // CreateType adds a penalty type. When behavior is nil the legacy name-based behavior is
 // recorded explicitly, so the type no longer depends on its name afterwards.
 func (s *PenaltyService) CreateType(ctx context.Context, actor model.User, name, legacyID string, behavior *model.PenaltyBehavior) (model.PenaltyType, error) {
-	if !s.policy.Can(actor.Role, authz.WritePenaltyTypes) {
+	if !s.policy.Allows(ctx, actor.Role, authz.WritePenaltyTypes) {
 		return model.PenaltyType{}, apperror.ErrForbidden
 	}
 	name = strings.TrimSpace(name)
@@ -110,7 +110,7 @@ func (s *PenaltyService) CreateType(ctx context.Context, actor model.User, name,
 // UpdateTypeBehavior changes how a penalty type behaves for penalties recorded from now on.
 // Existing penalties keep the flags they were created with.
 func (s *PenaltyService) UpdateTypeBehavior(ctx context.Context, actor model.User, typeID string, behavior model.PenaltyBehavior) (model.PenaltyType, error) {
-	if !s.policy.Can(actor.Role, authz.WritePenaltyTypes) {
+	if !s.policy.Allows(ctx, actor.Role, authz.WritePenaltyTypes) {
 		return model.PenaltyType{}, apperror.ErrForbidden
 	}
 	now := s.now()
@@ -122,7 +122,7 @@ func (s *PenaltyService) UpdateTypeBehavior(ctx context.Context, actor model.Use
 }
 
 func (s *PenaltyService) DeleteType(ctx context.Context, actor model.User, typeID string) error {
-	if !s.policy.Can(actor.Role, authz.WritePenaltyTypes) {
+	if !s.policy.Allows(ctx, actor.Role, authz.WritePenaltyTypes) {
 		return apperror.ErrForbidden
 	}
 	now := s.now()
@@ -181,7 +181,7 @@ func uniqueStrings(values []string) []string {
 }
 
 func (s *PenaltyService) Create(ctx context.Context, actor model.User, command PenaltyCommand) (PenaltyCreation, error) {
-	if !s.policy.Can(actor.Role, authz.WritePenalties) {
+	if !s.policy.Allows(ctx, actor.Role, authz.WritePenalties) {
 		return PenaltyCreation{}, apperror.ErrForbidden
 	}
 	validation := &apperror.ValidationError{}
@@ -343,21 +343,21 @@ func (s *PenaltyService) suspendIfOrdered(ctx context.Context, actor model.User,
 }
 
 func (s *PenaltyService) Get(ctx context.Context, actor model.User, penaltyID string) (model.Penalty, error) {
-	if !s.policy.Can(actor.Role, authz.ReadPenalties) {
+	if !s.policy.Allows(ctx, actor.Role, authz.ReadPenalties) {
 		return model.Penalty{}, apperror.ErrForbidden
 	}
 	return s.repo.FindPenaltyByID(ctx, penaltyID)
 }
 
 func (s *PenaltyService) ListForMember(ctx context.Context, actor model.User, memberID string) ([]model.Penalty, error) {
-	if !s.policy.Can(actor.Role, authz.ReadPenalties) {
+	if !s.policy.Allows(ctx, actor.Role, authz.ReadPenalties) {
 		return nil, apperror.ErrForbidden
 	}
 	return s.repo.ListMemberPenalties(ctx, memberID)
 }
 
 func (s *PenaltyService) Pardon(ctx context.Context, actor model.User, penaltyID, reason string) (PenaltyPardon, error) {
-	if !s.policy.Can(actor.Role, authz.PardonPenalties) {
+	if !s.policy.Allows(ctx, actor.Role, authz.PardonPenalties) {
 		return PenaltyPardon{}, apperror.ErrForbidden
 	}
 	reason = strings.TrimSpace(reason)
@@ -378,7 +378,7 @@ func (s *PenaltyService) Pardon(ctx context.Context, actor model.User, penaltyID
 }
 
 func (s *PenaltyService) Summary(ctx context.Context, actor model.User, policeID string) (model.PoliceMember, []model.Penalty, error) {
-	if !s.policy.Can(actor.Role, authz.ReadPenalties) || !s.policy.Can(actor.Role, authz.ReadMembers) {
+	if !s.policy.Allows(ctx, actor.Role, authz.ReadPenalties) || !s.policy.Allows(ctx, actor.Role, authz.ReadMembers) {
 		return model.PoliceMember{}, nil, apperror.ErrForbidden
 	}
 	member, err := s.repo.FindMemberByPoliceID(ctx, strings.TrimSpace(policeID))
@@ -397,7 +397,7 @@ func (s *PenaltyService) Summary(ctx context.Context, actor model.User, policeID
 }
 
 func (s *PenaltyService) Evidence(ctx context.Context, actor model.User, evidenceID string) (io.ReadCloser, string, string, error) {
-	if !s.policy.Can(actor.Role, authz.ReadEvidence) {
+	if !s.policy.Allows(ctx, actor.Role, authz.ReadEvidence) {
 		return nil, "", "", apperror.ErrForbidden
 	}
 	penalty, err := s.repo.FindPenaltyByEvidenceID(ctx, evidenceID)

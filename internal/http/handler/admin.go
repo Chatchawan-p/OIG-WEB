@@ -35,7 +35,7 @@ func (h *AdminHandler) ListRules(c *gin.Context) {
 }
 
 // CreatePenaltyRule godoc
-// @Summary Create a penalty catalog rule (Owner/Admin)
+// @Summary Create a penalty catalog rule (requires catalog:write)
 // @Tags Penalty Catalog
 // @Security BearerAuth
 // @Accept json
@@ -59,7 +59,7 @@ func (h *AdminHandler) CreateRule(c *gin.Context) {
 }
 
 // UpdatePenaltyRule godoc
-// @Summary Update a penalty catalog rule (Owner/Admin)
+// @Summary Update a penalty catalog rule (requires catalog:write)
 // @Tags Penalty Catalog
 // @Security BearerAuth
 // @Accept json
@@ -83,7 +83,7 @@ func (h *AdminHandler) UpdateRule(c *gin.Context) {
 }
 
 // DeletePenaltyRule godoc
-// @Summary Delete a penalty catalog rule (Owner/Admin)
+// @Summary Delete a penalty catalog rule (requires catalog:write)
 // @Tags Penalty Catalog
 // @Security BearerAuth
 // @Param id path string true "Rule ID"
@@ -126,13 +126,14 @@ func (h *AdminHandler) ListUsers(c *gin.Context) {
 
 // CreateUser godoc
 // @Summary Add a user by Discord ID with a role (Owner/Screener, same hierarchy as role changes)
-// @Description The user can log in with Discord afterwards. When no name is given a placeholder is used until the first login.
+// @Description Owners may link a unique Police ID as part of account creation. Discord is available for initial sign-in. When no name is given a placeholder is used until the first login.
 // @Tags Users
 // @Security BearerAuth
 // @Accept json
 // @Produce json
-// @Param request body dto.CreateUserRequest true "Discord ID and role"
+// @Param request body dto.CreateUserRequest true "Discord ID, role, and optional name and Police ID"
 // @Success 201 {object} response.Envelope{data=dto.User}
+// @Failure 400 {object} response.Envelope
 // @Failure 403 {object} response.Envelope
 // @Failure 409 {object} response.Envelope
 // @Router /api/v1/users [post]
@@ -142,7 +143,9 @@ func (h *AdminHandler) CreateUser(c *gin.Context) {
 		response.FromError(c, validationError("body", "discordId and role are required"))
 		return
 	}
-	user, err := h.service.CreateUser(c.Request.Context(), appmiddleware.MustActor(c), request.DiscordID, request.Role, request.Name)
+	user, err := h.service.CreateUser(c.Request.Context(), appmiddleware.MustActor(c), service.CreateUserCommand{
+		DiscordID: request.DiscordID, Role: request.Role, DisplayName: request.Name, PoliceID: request.PoliceID,
+	})
 	if err != nil {
 		response.FromError(c, err)
 		return
@@ -173,6 +176,32 @@ func (h *AdminHandler) UpdateUserRole(c *gin.Context) {
 		return
 	}
 	response.Success(c, http.StatusOK, "update user role successfully", dto.UserFromModel(user))
+}
+
+// RenameUser godoc
+// @Summary Change an account's display name
+// @Description Owner only. Updates the OIG display name, including for the Owner's own account.
+// @Tags Users
+// @Security BearerAuth
+// @Accept json
+// @Produce json
+// @Param id path string true "Stable user ID"
+// @Param request body dto.RenameUserRequest true "New display name"
+// @Success 200 {object} response.Envelope{data=dto.User}
+// @Failure 400,401,403,404,409 {object} response.Envelope
+// @Router /api/v1/users/{id}/name [patch]
+func (h *AdminHandler) RenameUser(c *gin.Context) {
+	var request dto.RenameUserRequest
+	if c.ShouldBindJSON(&request) != nil {
+		response.FromError(c, validationError("name", "is required"))
+		return
+	}
+	user, err := h.service.RenameUser(c.Request.Context(), appmiddleware.MustActor(c), c.Param("id"), request.Name)
+	if err != nil {
+		response.FromError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "display name updated", dto.UserFromModel(user))
 }
 
 // ListAuditLogs godoc

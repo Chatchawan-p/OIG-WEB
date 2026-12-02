@@ -3,6 +3,7 @@ package memory
 
 import (
 	"context"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -14,15 +15,19 @@ import (
 )
 
 type Store struct {
-	mu        sync.RWMutex
-	Users     map[string]model.User
-	Members   map[string]model.PoliceMember
-	Penalties map[string]model.Penalty
-	Types     map[string]model.PenaltyType
-	Rules     map[string]model.PenaltyRule
-	History   []model.NameHistory
-	Audits    []model.AuditLog
-	News      []model.Announcement
+	rolePermissions  map[model.Role]model.RolePermissions
+	optionLists      map[string]model.OptionList
+	mu               sync.RWMutex
+	Users            map[string]model.User
+	Members          map[string]model.PoliceMember
+	Penalties        map[string]model.Penalty
+	Types            map[string]model.PenaltyType
+	Rules            map[string]model.PenaltyRule
+	History          []model.NameHistory
+	Audits           []model.AuditLog
+	News             []model.Announcement
+	passkeyLogins    map[string]time.Time
+	passwordAttempts map[string]int
 }
 
 func New() *Store {
@@ -100,8 +105,23 @@ func (s *Store) UpdateUserRoleWithAudit(_ context.Context, userID string, role m
 	if !ok {
 		return model.User{}, apperror.ErrNotFound
 	}
-	user.Role, user.UpdatedAt, user.TokenVersion = role, now, user.TokenVersion+1
+	user.Role, user.UpdatedAt = role, now
 	s.Users[userID] = user
+	s.Audits = append(s.Audits, audit)
+	return user, nil
+}
+
+func (s *Store) RenameUserWithAudit(_ context.Context, expected model.User, name string, audit model.AuditLog) (model.User, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	user, ok := s.Users[expected.UserID]
+	if !ok || user.DisplayName != expected.DisplayName {
+		return model.User{}, apperror.ErrConflict
+	}
+	user.DisplayName = name
+	user.DisplayNameManaged = true
+	user.UpdatedAt = audit.CreatedAt
+	s.Users[user.UserID] = user
 	s.Audits = append(s.Audits, audit)
 	return user, nil
 }
@@ -119,6 +139,10 @@ func (s *Store) UpdateUserDiscordIDWithAudit(_ context.Context, userID, newDisco
 		}
 	}
 	user.DiscordID = newDiscordID
+	user.PoliceID = ""
+	user.Passkey = nil
+	user.PasskeyIDHash = ""
+	user.PasswordHash = nil
 	user.UpdatedAt = now
 	user.TokenVersion++
 	s.Users[userID] = user
@@ -139,15 +163,21 @@ func (s *Store) IncrementTokenVersion(_ context.Context, userID string, now time
 	return nil
 }
 
-func (s *Store) UpdateUserProfile(_ context.Context, userID, displayName, avatarURL string, now time.Time) error {
+func (s *Store) UpdateUserProfile(_ context.Context, expected model.User, displayName, avatarURL string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	user, ok := s.Users[userID]
-	if !ok {
+	user, ok := s.Users[expected.UserID]
+	if !ok || user.DiscordID != expected.DiscordID {
 		return apperror.ErrNotFound
 	}
-	user.DisplayName, user.AvatarURL, user.UpdatedAt = displayName, avatarURL, now
-	s.Users[userID] = user
+	if displayName != expected.DisplayName {
+		if user.DisplayName != expected.DisplayName || user.DisplayNameManaged {
+			return apperror.ErrConflict
+		}
+		user.DisplayName = displayName
+	}
+	user.AvatarURL, user.UpdatedAt = avatarURL, now
+	s.Users[user.UserID] = user
 	return nil
 }
 
@@ -155,7 +185,7 @@ func (s *Store) CreateUserWithAudit(_ context.Context, user model.User, audit mo
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, existing := range s.Users {
-		if existing.UserID == user.UserID || existing.DiscordID == user.DiscordID {
+		if existing.UserID == user.UserID || existing.DiscordID == user.DiscordID || (user.PoliceID != "" && existing.PoliceID == user.PoliceID) {
 			return apperror.ErrConflict
 		}
 	}
@@ -188,7 +218,14 @@ func (s *Store) ListMembers(_ context.Context, filter repository.MemberFilter) (
 	defer s.mu.RUnlock()
 	query := strings.ToLower(strings.TrimSpace(filter.Query))
 	items := make([]model.PoliceMember, 0)
+	var unitMatcher *regexp.Regexp
+	if pattern := repository.UnitPattern(filter.Unit); pattern != "" {
+		unitMatcher = regexp.MustCompile(pattern)
+	}
 	for _, member := range s.Members {
+		if unitMatcher != nil && !unitMatcher.MatchString(member.Unit) {
+			continue
+		}
 		if member.DeletedAt != nil || (filter.EmploymentStatus != "" && member.EmploymentStatus != filter.EmploymentStatus) || (filter.Department != "" && member.Department != filter.Department) {
 			continue
 		}

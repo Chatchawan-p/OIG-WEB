@@ -29,6 +29,7 @@ func NewMemberHandler(service *service.MemberService) *MemberHandler {
 // @Param empFilter query string false "Employment status"
 // @Param discFilter query string false "Active penalty count: 0, 1, 2, or 3 for 3+"
 // @Param deptFilter query string false "Department"
+// @Param unitFilter query string false "Unit (matches legacy spellings such as D.O.A and DOA)"
 // @Param genRangeFilter query string false "Generation, inclusive min-max, or open-ended min+ (e.g. 101+)"
 // @Param page query int false "Page" default(1)
 // @Param limit query int false "Limit" default(100) maximum(500)
@@ -53,7 +54,7 @@ func (h *MemberHandler) List(c *gin.Context) {
 		response.FromError(c, validationError("discFilter", "must be 0, 1, 2, or 3"))
 		return
 	}
-	filter := repository.MemberFilter{Query: c.Query("query"), EmploymentStatus: c.Query("empFilter"), Discipline: discipline, Department: c.Query("deptFilter"), GenerationMin: minimum, GenerationMax: maximum, Page: page}
+	filter := repository.MemberFilter{Query: c.Query("query"), EmploymentStatus: c.Query("empFilter"), Discipline: discipline, Department: c.Query("deptFilter"), Unit: c.Query("unitFilter"), GenerationMin: minimum, GenerationMax: maximum, Page: page}
 	items, total, err := h.service.List(c.Request.Context(), appmiddleware.MustActor(c), filter)
 	if err != nil {
 		response.FromError(c, err)

@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
@@ -84,10 +85,23 @@ func run() error {
 		Endpoint: oauth2.Endpoint{AuthURL: "https://discord.com/oauth2/authorize", TokenURL: "https://discord.com/api/oauth2/token"},
 	}
 	authService := service.NewAuthService(store, oauthConfig, "https://discord.com/api/users/@me", cfg.JWTSecret, cfg.JWTExpiration, service.UTCNow)
+	passkeyOrigin := cfg.PasskeyOrigin
+	if passkeyOrigin == "" {
+		redirect, err := url.Parse(cfg.DiscordRedirectURI)
+		if err != nil {
+			return fmt.Errorf("passkey origin: %w", err)
+		}
+		passkeyOrigin = redirect.Scheme + "://" + redirect.Host
+	}
+	passkeys, err := service.NewPasskeyService(store, authService, passkeyOrigin)
+	if err != nil {
+		return fmt.Errorf("passkey startup: %w", err)
+	}
+	passwords := service.NewPasswordService(store, authService, cfg.AllowShortTestPasswords())
 	memberService := service.NewMemberService(store, policy, service.UTCNow)
 	penaltyService := service.NewPenaltyService(store, evidenceStore, policy, service.UTCNow)
 	adminService := service.NewAdminService(store, policy, service.UTCNow)
-	engine := httprouter.New(cfg, log, db, httprouter.Dependencies{Auth: authService, Members: memberService, Penalties: penaltyService, Admin: adminService, Policy: policy})
+	engine := httprouter.New(cfg, log, db, httprouter.Dependencies{Auth: authService, Passkey: passkeys, Password: passwords, Members: memberService, Penalties: penaltyService, Admin: adminService, Policy: policy})
 	server := &http.Server{
 		Addr:              ":" + cfg.AppPort,
 		Handler:           engine,

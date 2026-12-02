@@ -48,6 +48,8 @@ func FromError(c *gin.Context, err error) {
 		Failure(c, http.StatusNotFound, "resource not found", "NOT_FOUND", nil)
 	case errors.Is(err, apperror.ErrConflict):
 		Failure(c, http.StatusConflict, "resource conflict", "CONFLICT", nil)
+	case errors.Is(err, apperror.ErrRateLimited):
+		Failure(c, http.StatusTooManyRequests, "too many attempts", "RATE_LIMITED", nil)
 	default:
 		_ = c.Error(err)
 		Failure(c, http.StatusInternalServerError, "internal server error", "INTERNAL_ERROR", nil)

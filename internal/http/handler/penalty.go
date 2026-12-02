@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/oig-police/oig-web/internal/authz"
 	"github.com/oig-police/oig-web/internal/dto"
 	appmiddleware "github.com/oig-police/oig-web/internal/http/middleware"
 	"github.com/oig-police/oig-web/internal/http/response"
@@ -22,10 +23,11 @@ type PenaltyHandler struct {
 	service      *service.PenaltyService
 	maxBodyBytes int64
 	clock        service.Clock
+	policy       *authz.Policy
 }
 
-func NewPenaltyHandler(service *service.PenaltyService, maxEvidenceBytes int64, clock service.Clock) *PenaltyHandler {
-	return &PenaltyHandler{service: service, maxBodyBytes: maxEvidenceBytes + (1 << 20), clock: clock}
+func NewPenaltyHandler(service *service.PenaltyService, maxEvidenceBytes int64, clock service.Clock, policy *authz.Policy) *PenaltyHandler {
+	return &PenaltyHandler{service: service, maxBodyBytes: maxEvidenceBytes + (1 << 20), clock: clock, policy: policy}
 }
 
 // ListPenaltyTypes godoc
@@ -220,7 +222,7 @@ func (h *PenaltyHandler) Get(c *gin.Context) {
 		response.FromError(c, err)
 		return
 	}
-	response.Success(c, http.StatusOK, "get penalty successfully", dto.PenaltyFromModel(penalty, h.clock()))
+	response.Success(c, http.StatusOK, "get penalty successfully", penaltyDTO(penalty, h.clock(), h.canReadEvidence(c)))
 }
 
 // PardonPenalty godoc
@@ -245,7 +247,7 @@ func (h *PenaltyHandler) Pardon(c *gin.Context) {
 		response.FromError(c, err)
 		return
 	}
-	response.Success(c, http.StatusOK, "pardon penalty successfully", dto.PardonPenaltyResult{Penalty: dto.PenaltyFromModel(result.Penalty, h.clock()), PenaltyCount: result.PenaltyCount})
+	response.Success(c, http.StatusOK, "pardon penalty successfully", dto.PardonPenaltyResult{Penalty: penaltyDTO(result.Penalty, h.clock(), h.canReadEvidence(c)), PenaltyCount: result.PenaltyCount})
 }
 
 // MemberSummary godoc
@@ -263,7 +265,7 @@ func (h *PenaltyHandler) MemberSummary(c *gin.Context) {
 		return
 	}
 	now := h.clock()
-	mapped := mapPenalties(penalties, now)
+	mapped := mapPenalties(penalties, now, h.canReadEvidence(c))
 	permanent := false
 	for _, penalty := range penalties {
 		if penalty.IsActive(now) && penalty.IsPermanentDisciplinary() {
@@ -288,7 +290,7 @@ func (h *PenaltyHandler) MemberPenalties(c *gin.Context) {
 		response.FromError(c, err)
 		return
 	}
-	response.Success(c, http.StatusOK, "get member penalties successfully", mapPenalties(items, h.clock()))
+	response.Success(c, http.StatusOK, "get member penalties successfully", mapPenalties(items, h.clock(), h.canReadEvidence(c)))
 }
 
 // Evidence godoc
@@ -334,10 +336,23 @@ func multipartActions(c *gin.Context) ([]string, error) {
 	return values, nil
 }
 
-func mapPenalties(items []model.Penalty, now time.Time) []dto.Penalty {
+func (h *PenaltyHandler) canReadEvidence(c *gin.Context) bool {
+	return h.policy.Allows(c.Request.Context(), appmiddleware.MustActor(c).Role, authz.ReadEvidence)
+}
+
+func penaltyDTO(item model.Penalty, now time.Time, withEvidence bool) dto.Penalty {
+	view := dto.PenaltyFromModel(item, now)
+	if !withEvidence {
+		view.EvidenceID = ""
+		view.EvidenceURL = ""
+	}
+	return view
+}
+
+func mapPenalties(items []model.Penalty, now time.Time, withEvidence bool) []dto.Penalty {
 	result := make([]dto.Penalty, 0, len(items))
 	for _, item := range items {
-		result = append(result, dto.PenaltyFromModel(item, now))
+		result = append(result, penaltyDTO(item, now, withEvidence))
 	}
 	return result
 }

@@ -9,6 +9,7 @@ var (
 	ErrUnauthorized = errors.New("authentication required")
 	ErrForbidden    = errors.New("permission denied")
 	ErrInvalid      = errors.New("invalid input")
+	ErrRateLimited  = errors.New("too many attempts")
 )
 
 type ValidationError struct {

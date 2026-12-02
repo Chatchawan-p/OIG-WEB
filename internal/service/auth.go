@@ -103,7 +103,7 @@ func (s *AuthService) Callback(ctx context.Context, code string) (AuthResult, er
 // never overwritten. It is best effort: a failure never blocks login.
 func (s *AuthService) syncProfile(ctx context.Context, user model.User, identity DiscordIdentity) model.User {
 	name := user.DisplayName
-	if username := strings.TrimSpace(identity.Username); username != "" && (strings.TrimSpace(name) == "" || strings.HasPrefix(name, placeholderNamePrefix)) {
+	if username := strings.TrimSpace(identity.Username); username != "" && !user.DisplayNameManaged && (strings.TrimSpace(name) == "" || strings.HasPrefix(name, placeholderNamePrefix)) {
 		name = username
 	}
 	avatar := user.AvatarURL
@@ -113,7 +113,7 @@ func (s *AuthService) syncProfile(ctx context.Context, user model.User, identity
 	if name == user.DisplayName && avatar == user.AvatarURL {
 		return user
 	}
-	if err := s.users.UpdateUserProfile(ctx, user.UserID, name, avatar, s.now()); err != nil {
+	if err := s.users.UpdateUserProfile(ctx, user, name, avatar, s.now()); err != nil {
 		return user
 	}
 	user.DisplayName, user.AvatarURL = name, avatar
@@ -160,7 +160,9 @@ func (s *AuthService) Authenticate(ctx context.Context, rawToken string) (model.
 	if err != nil {
 		return model.User{}, apperror.ErrUnauthorized
 	}
-	if user.TokenVersion != claims.TokenVersion || user.Role != claims.Role {
+	// The role is read from the stored user, so a role change applies on the next request without ending the
+	// session. Only an explicit revocation (logout, password or Police ID change) bumps the token version.
+	if user.TokenVersion != claims.TokenVersion {
 		return model.User{}, apperror.ErrUnauthorized
 	}
 	return user, nil

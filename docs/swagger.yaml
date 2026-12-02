@@ -76,6 +76,10 @@ definitions:
       discordId:
         example: "123456789012345678"
         type: string
+      hasPasskey:
+        type: boolean
+      hasPassword:
+        type: boolean
       id:
         example: usr_0123456789abcdef
         type: string
@@ -84,6 +88,15 @@ definitions:
         type: boolean
       name:
         example: Inspector General
+        type: string
+      passwordMinLength:
+        example: 15
+        type: integer
+      permissions:
+        items:
+          $ref: '#/definitions/dto.Permission'
+        type: array
+      policeId:
         type: string
       role:
         enum:
@@ -98,7 +111,7 @@ definitions:
       members:
         items:
           $ref: '#/definitions/dto.CreateMemberRequest'
-        maxItems: 100
+        maxItems: 10
         minItems: 1
         type: array
     required:
@@ -188,6 +201,9 @@ definitions:
         type: string
       name:
         example: Officer Name
+        type: string
+      policeId:
+        example: "0012"
         type: string
       role:
         enum:
@@ -290,6 +306,54 @@ definitions:
       policeId:
         type: string
     type: object
+  dto.OptionItem:
+    properties:
+      image:
+        example: data:image/webp;base64,UklGR...
+        type: string
+      name:
+        example: K-9
+        type: string
+    type: object
+  dto.OptionItemUpdate:
+    properties:
+      image:
+        example: data:image/webp;base64,UklGR...
+        type: string
+      name:
+        example: DOA
+        type: string
+      newName:
+        example: DOA-2
+        type: string
+    required:
+    - name
+    type: object
+  dto.OptionList:
+    properties:
+      defaults:
+        items:
+          type: string
+        type: array
+      items:
+        items:
+          $ref: '#/definitions/dto.OptionItem'
+        type: array
+      kind:
+        enum:
+        - rank
+        - medicalPrefix
+        - department
+        - unit
+        example: unit
+        type: string
+      label:
+        example: หน่วย
+        type: string
+      revision:
+        example: 0
+        type: integer
+    type: object
   dto.Pagination:
     properties:
       limit:
@@ -316,6 +380,41 @@ definitions:
         $ref: '#/definitions/dto.Penalty'
       penaltyCount:
         type: integer
+    type: object
+  dto.PasskeyCredential:
+    properties:
+      authenticatorAttachment:
+        type: string
+      clientExtensionResults:
+        additionalProperties: {}
+        type: object
+      id:
+        type: string
+      rawId:
+        type: string
+      response:
+        additionalProperties: {}
+        type: object
+      type:
+        example: public-key
+        type: string
+    type: object
+  dto.PasskeyOptions:
+    properties:
+      publicKey:
+        additionalProperties: {}
+        type: object
+    type: object
+  dto.PasswordLoginRequest:
+    properties:
+      password:
+        type: string
+      policeId:
+        example: "0012"
+        type: string
+    required:
+    - password
+    - policeId
     type: object
   dto.Penalty:
     properties:
@@ -427,6 +526,67 @@ definitions:
       name:
         type: string
     type: object
+  dto.Permission:
+    properties:
+      id:
+        example: members:read
+        type: string
+      label:
+        example: ดูรายชื่อสมาชิก
+        type: string
+    type: object
+  dto.PermissionState:
+    properties:
+      editable:
+        type: boolean
+      enabled:
+        type: boolean
+      id:
+        example: members:read
+        type: string
+      label:
+        example: ดูรายชื่อสมาชิก
+        type: string
+    type: object
+  dto.PoliceIDRequest:
+    properties:
+      policeId:
+        example: "1234"
+        type: string
+    type: object
+  dto.RenameUserRequest:
+    properties:
+      name:
+        example: Officer Name
+        type: string
+    required:
+    - name
+    type: object
+  dto.RolePermissions:
+    properties:
+      permissions:
+        items:
+          $ref: '#/definitions/dto.PermissionState'
+        type: array
+      revision:
+        example: 0
+        type: integer
+      role:
+        enum:
+        - Admin
+        - Screener
+        - Guest
+        type: string
+    type: object
+  dto.SetPasswordRequest:
+    properties:
+      currentPassword:
+        type: string
+      password:
+        type: string
+    required:
+    - password
+    type: object
   dto.UpdateMemberRequest:
     properties:
       department:
@@ -457,10 +617,67 @@ definitions:
     required:
     - employmentStatus
     type: object
+  dto.UpdateOptionListRequest:
+    properties:
+      add:
+        items:
+          $ref: '#/definitions/dto.OptionItem'
+        type: array
+      items:
+        items:
+          $ref: '#/definitions/dto.OptionItem'
+        type: array
+      order:
+        items:
+          type: string
+        type: array
+      remove:
+        example:
+        - Old unit
+        items:
+          type: string
+        type: array
+      revision:
+        example: 0
+        type: integer
+      update:
+        items:
+          $ref: '#/definitions/dto.OptionItemUpdate'
+        type: array
+    required:
+    - revision
+    type: object
   dto.UpdatePenaltyTypeRequest:
     properties:
       behavior:
         $ref: '#/definitions/dto.PenaltyBehavior'
+    type: object
+  dto.UpdateRolePermissionsRequest:
+    properties:
+      grant:
+        example:
+        - announcements:write
+        items:
+          type: string
+        type: array
+      permissions:
+        example:
+        - members:read
+        - penalties:read
+        items:
+          type: string
+        type: array
+      revision:
+        example: 0
+        type: integer
+      revoke:
+        example:
+        - members:delete
+        items:
+          type: string
+        type: array
+    required:
+    - revision
     type: object
   dto.UpdateRoleRequest:
     properties:
@@ -484,6 +701,8 @@ definitions:
       id:
         type: string
       name:
+        type: string
+      policeId:
         type: string
       role:
         type: string
@@ -651,9 +870,9 @@ paths:
       - Audit
   /api/v1/auth/discord/callback:
     get:
-      description: Validates OAuth state, exchanges the code server-side, resolves
-        a pre-provisioned user, and issues a JWT. If return_to was set, redirects
-        (HTTP 303) to that destination; otherwise returns JSON.
+      description: Validates OAuth state and resolves the Discord user. With an allowed
+        return_to, successful logins and unregistered accounts redirect to the frontend.
+        Other results return JSON.
       parameters:
       - description: Discord authorization code
         in: query
@@ -677,6 +896,8 @@ paths:
                 data:
                   $ref: '#/definitions/dto.AuthToken'
               type: object
+        "303":
+          description: Redirect to the allowed frontend
         "400":
           description: Bad Request
           schema:
@@ -698,9 +919,8 @@ paths:
         cookie and redirects (HTTP 302) to Discord. Optional return_to must use an
         allowed frontend origin.
       parameters:
-      - description: Optional frontend destination URL after successful login (e.g.
-          http://localhost:3000). Must match an allowed frontend origin. Do NOT use
-          DISCORD_REDIRECT_URI here.
+      - description: Optional frontend destination URL (e.g. http://localhost:3000).
+          Must match an allowed frontend origin. Do NOT use DISCORD_REDIRECT_URI here.
         example: http://localhost:3000
         in: query
         name: return_to
@@ -756,6 +976,282 @@ paths:
       summary: Get current user
       tags:
       - Authentication
+  /api/v1/auth/passkey/login/begin:
+    post:
+      consumes:
+      - application/json
+      description: Returns WebAuthn request options and sets a short-lived state cookie.
+        Options do not disclose whether the Police ID has an account.
+      parameters:
+      - description: Configured frontend origin
+        in: header
+        name: Origin
+        required: true
+        type: string
+      - description: Police ID
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.PoliceIDRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.PasskeyOptions'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      summary: Start Police ID and passkey login
+      tags:
+      - Authentication
+  /api/v1/auth/passkey/login/finish:
+    post:
+      consumes:
+      - application/json
+      description: Requires the state cookie and the assertion returned by WebAuthn
+        get. Successful verification sets the normal OIG session cookie.
+      parameters:
+      - description: Configured frontend origin
+        in: header
+        name: Origin
+        required: true
+        type: string
+      - description: WebAuthn assertion credential JSON
+        in: body
+        name: credential
+        required: true
+        schema:
+          $ref: '#/definitions/dto.PasskeyCredential'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.AuthUser'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      summary: Verify a passkey and start an OIG session
+      tags:
+      - Authentication
+  /api/v1/auth/passkey/register/begin:
+    post:
+      description: Requires a linked Police ID. Returns WebAuthn creation options
+        and sets a short-lived state cookie.
+      parameters:
+      - description: Configured frontend origin
+        in: header
+        name: Origin
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.PasskeyOptions'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Start passkey registration for the signed-in user
+      tags:
+      - Authentication
+  /api/v1/auth/passkey/register/finish:
+    post:
+      consumes:
+      - application/json
+      description: Requires the state cookie and the credential returned by WebAuthn
+        create. The user must verify on the authenticator.
+      parameters:
+      - description: Configured frontend origin
+        in: header
+        name: Origin
+        required: true
+        type: string
+      - description: WebAuthn registration credential JSON
+        in: body
+        name: credential
+        required: true
+        schema:
+          $ref: '#/definitions/dto.PasskeyCredential'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Register the signed-in user's passkey
+      tags:
+      - Authentication
+  /api/v1/auth/password:
+    patch:
+      consumes:
+      - application/json
+      description: Requires a linked Police ID. An existing password must be supplied
+        to change it. Changing a password revokes other sessions and refreshes the
+        current cookie.
+      parameters:
+      - description: Allowed frontend origin
+        in: header
+        name: Origin
+        required: true
+        type: string
+      - description: New password and current password when applicable
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.SetPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.AuthUser'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Set or change the signed-in user's login password
+      tags:
+      - Authentication
+  /api/v1/auth/password/login:
+    post:
+      consumes:
+      - application/json
+      description: Uses the password set by the account holder and sets the OIG session
+        cookie. Unknown accounts and incorrect passwords return the same error.
+      parameters:
+      - description: Allowed frontend origin
+        in: header
+        name: Origin
+        required: true
+        type: string
+      - description: Police ID and password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.PasswordLoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.AuthUser'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      summary: Sign in with Police ID and password
+      tags:
+      - Authentication
   /api/v1/evidence/{id}:
     get:
       parameters:
@@ -802,6 +1298,10 @@ paths:
       - description: Department
         in: query
         name: deptFilter
+        type: string
+      - description: Unit (matches legacy spellings such as D.O.A and DOA)
+        in: query
+        name: unitFilter
         type: string
       - description: Generation, inclusive min-max, or open-ended min+ (e.g. 101+)
         in: query
@@ -1114,6 +1614,103 @@ paths:
       summary: List distinct stored department options
       tags:
       - Metadata
+  /api/v1/options:
+    get:
+      description: Returns the rank, name prefix, department, and unit lists. A list
+        that was never saved is at revision zero with the built-in defaults.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/dto.OptionList'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: List the choices offered in the member forms
+      tags:
+      - Administration
+  /api/v1/options/{kind}:
+    patch:
+      consumes:
+      - application/json
+      description: 'Owner only. Send the current revision and either the complete
+        list (`items`) or only what changed: `remove` (names), `update` (`name`, optional
+        `newName`, optional `image`; an empty image removes it), `add` (appended)
+        and `order` (the complete final order, only when it changed). The two forms
+        cannot be mixed. Each entry has a name and an optional small image data URL
+        (PNG, WebP or JPEG, at most 32 KB). Names are trimmed and must be unique,
+        and "-", "ไม่ระบุ" and "ไม่มี" are reserved. Existing members keep their stored
+        values. A stale revision returns 409.'
+      parameters:
+      - description: List kind
+        enum:
+        - rank
+        - medicalPrefix
+        - department
+        - unit
+        in: path
+        name: kind
+        required: true
+        type: string
+      - description: Current revision plus either the complete list or the changes
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.UpdateOptionListRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.OptionList'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Change one option list
+      tags:
+      - Administration
   /api/v1/penalties:
     post:
       consumes:
@@ -1306,7 +1903,7 @@ paths:
             $ref: '#/definitions/response.Envelope'
       security:
       - BearerAuth: []
-      summary: Create a penalty catalog rule (Owner/Admin)
+      summary: Create a penalty catalog rule (requires catalog:write)
       tags:
       - Penalty Catalog
   /api/v1/penalty-rules/{id}:
@@ -1324,7 +1921,7 @@ paths:
             $ref: '#/definitions/response.Envelope'
       security:
       - BearerAuth: []
-      summary: Delete a penalty catalog rule (Owner/Admin)
+      summary: Delete a penalty catalog rule (requires catalog:write)
       tags:
       - Penalty Catalog
     patch:
@@ -1356,7 +1953,7 @@ paths:
               type: object
       security:
       - BearerAuth: []
-      summary: Update a penalty catalog rule (Owner/Admin)
+      summary: Update a penalty catalog rule (requires catalog:write)
       tags:
       - Penalty Catalog
   /api/v1/penalty-types:
@@ -1480,6 +2077,94 @@ paths:
         warning, suspension)
       tags:
       - Penalty Types
+  /api/v1/role-permissions:
+    get:
+      description: Owner and Screener can view current grants for Admin, Screener,
+        and Guest. Revision zero uses the original defaults.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/dto.RolePermissions'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: List permissions by system role
+      tags:
+      - Administration
+  /api/v1/role-permissions/{role}:
+    patch:
+      consumes:
+      - application/json
+      description: 'Owner only. Send the current revision and either the full list
+        of enabled permission IDs (`permissions`) or only the changes: `grant` (IDs
+        to turn on) and `revoke` (IDs to turn off). The two forms cannot be mixed.
+        A stale revision returns 409.'
+      parameters:
+      - description: System role
+        enum:
+        - Admin
+        - Screener
+        in: path
+        name: role
+        required: true
+        type: string
+      - description: Current revision plus either the full set or the grant/revoke
+          changes
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.UpdateRolePermissionsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.RolePermissions'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Change the editable permissions for Admin or Screener
+      tags:
+      - Administration
   /api/v1/users:
     get:
       parameters:
@@ -1514,10 +2199,11 @@ paths:
     post:
       consumes:
       - application/json
-      description: The user can log in with Discord afterwards. When no name is given
-        a placeholder is used until the first login.
+      description: Owners may link a unique Police ID as part of account creation.
+        Discord is available for initial sign-in. When no name is given a placeholder
+        is used until the first login.
       parameters:
-      - description: Discord ID and role
+      - description: Discord ID, role, and optional name and Police ID
         in: body
         name: request
         required: true
@@ -1535,6 +2221,10 @@ paths:
                 data:
                   $ref: '#/definitions/dto.User'
               type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
         "403":
           description: Forbidden
           schema:
@@ -1549,6 +2239,116 @@ paths:
         as role changes)
       tags:
       - Users
+  /api/v1/users/{id}/name:
+    patch:
+      consumes:
+      - application/json
+      description: Owner only. Updates the OIG display name, including for the Owner's
+        own account.
+      parameters:
+      - description: Stable user ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: New display name
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.RenameUserRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.User'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Change an account's display name
+      tags:
+      - Users
+  /api/v1/users/{id}/police-id:
+    patch:
+      consumes:
+      - application/json
+      description: Owner only. An empty Police ID removes the link. Changing an existing
+        link clears its password and passkey and revokes active tokens.
+      parameters:
+      - description: Stable user ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Configured frontend origin
+        in: header
+        name: Origin
+        required: true
+        type: string
+      - description: Police ID as a string, or an empty string to remove it
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.PoliceIDRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Link a Police ID to a user account
+      tags:
+      - Authentication
   /api/v1/users/{id}/role:
     patch:
       consumes:

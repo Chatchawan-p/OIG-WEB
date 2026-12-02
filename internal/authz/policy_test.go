@@ -26,8 +26,14 @@ func TestRoleHierarchy(t *testing.T) {
 	if !p.CanChangeRole(owner, admin, model.RoleScreener) {
 		t.Fatal("Owner should be able to promote Admin to Screener")
 	}
-	if p.CanChangeRole(screener, guest, model.RoleScreener) {
-		t.Fatal("Screener must not create another Screener")
+	if p.CanChangeRole(admin, guest, model.RoleScreener) {
+		t.Fatal("Admin must not create a Screener")
+	}
+	if !p.CanChangeRole(admin, guest, model.RoleAdmin) || p.CanChangeRole(admin, screener, model.RoleGuest) {
+		t.Fatal("Admin manages Admin/Guest accounts but not Screeners")
+	}
+	if p.CanChangeRole(screener, guest, model.RoleAdmin) || p.Can(model.RoleScreener, WriteUserRoles) || !p.Can(model.RoleAdmin, WriteUserRoles) {
+		t.Fatal("only Owner and Admin manage roles; Screener must not")
 	}
 	if p.CanChangeRole(owner, owner, model.RoleAdmin) {
 		t.Fatal("self role changes must be rejected")

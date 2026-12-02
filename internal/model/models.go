@@ -34,15 +34,41 @@ const (
 )
 
 type User struct {
-	ID           primitive.ObjectID `bson:"_id,omitempty"`
-	UserID       string             `bson:"user_id"`
-	DiscordID    string             `bson:"discord_id"`
-	DisplayName  string             `bson:"display_name"`
-	AvatarURL    string             `bson:"avatar_url,omitempty"`
-	Role         Role               `bson:"role"`
-	TokenVersion int64              `bson:"token_version"`
-	CreatedAt    time.Time          `bson:"created_at"`
-	UpdatedAt    time.Time          `bson:"updated_at"`
+	ID                 primitive.ObjectID `bson:"_id,omitempty"`
+	UserID             string             `bson:"user_id"`
+	DiscordID          string             `bson:"discord_id"`
+	PoliceID           string             `bson:"police_id,omitempty"`
+	Passkey            []byte             `bson:"passkey,omitempty"`
+	PasskeyIDHash      string             `bson:"passkey_id_hash,omitempty"`
+	PasswordHash       []byte             `bson:"password_hash,omitempty"`
+	DisplayName        string             `bson:"display_name"`
+	DisplayNameManaged bool               `bson:"display_name_managed,omitempty"`
+	AvatarURL          string             `bson:"avatar_url,omitempty"`
+	Role               Role               `bson:"role"`
+	TokenVersion       int64              `bson:"token_version"`
+	CreatedAt          time.Time          `bson:"created_at"`
+	UpdatedAt          time.Time          `bson:"updated_at"`
+}
+
+type RolePermissions struct {
+	Role        Role      `bson:"_id"`
+	Permissions []string  `bson:"permissions"`
+	Revision    int64     `bson:"revision"`
+	UpdatedAt   time.Time `bson:"updated_at"`
+}
+
+// OptionItem is one choice. Image is an optional small data URL (PNG, WebP or JPEG).
+type OptionItem struct {
+	Name  string `bson:"name"`
+	Image string `bson:"image,omitempty"`
+}
+
+// OptionList is an Owner-managed list of choices offered in the member forms.
+type OptionList struct {
+	Kind      string       `bson:"_id"`
+	Items     []OptionItem `bson:"items"`
+	Revision  int64        `bson:"revision"`
+	UpdatedAt time.Time    `bson:"updated_at"`
 }
 
 type PoliceMember struct {

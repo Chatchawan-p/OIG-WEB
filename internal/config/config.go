@@ -22,10 +22,15 @@ type Config struct {
 	DiscordClientID     string
 	DiscordClientSecret string
 	DiscordRedirectURI  string
+	PasskeyOrigin       string
 	CORSAllowedOrigins  []string
 	SwaggerEnabled      bool
 	EvidenceStoragePath string
 	EvidenceMaxBytes    int64
+}
+
+func (cfg Config) AllowShortTestPasswords() bool {
+	return cfg.MongoDatabase == "oig_test" && (cfg.AppEnv == "development" || cfg.AppEnv == "test")
 }
 
 // Load reads configuration from the environment and returns every validation error together.
@@ -39,6 +44,7 @@ func Load() (Config, error) {
 		DiscordClientID:     strings.TrimSpace(os.Getenv("DISCORD_CLIENT_ID")),
 		DiscordClientSecret: os.Getenv("DISCORD_CLIENT_SECRET"),
 		DiscordRedirectURI:  strings.TrimSpace(os.Getenv("DISCORD_REDIRECT_URI")),
+		PasskeyOrigin:       strings.TrimSpace(os.Getenv("PASSKEY_ORIGIN")),
 		CORSAllowedOrigins:  splitCSV(os.Getenv("CORS_ALLOWED_ORIGINS")),
 		EvidenceStoragePath: valueOrDefault("EVIDENCE_STORAGE_PATH", "data/evidence"),
 	}

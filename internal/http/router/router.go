@@ -19,6 +19,8 @@ import (
 
 type Dependencies struct {
 	Auth      *service.AuthService
+	Passkey   *service.PasskeyService
+	Password  *service.PasswordService
 	Members   *service.MemberService
 	Penalties *service.PenaltyService
 	Admin     *service.AdminService
@@ -67,9 +69,13 @@ func New(cfg config.Config, log *slog.Logger, checker handler.HealthChecker, dep
 }
 
 func registerAPI(engine *gin.Engine, cfg config.Config, dependencies Dependencies) {
-	authHandler := handler.NewAuthHandler(dependencies.Auth, cfg.CORSAllowedOrigins, cfg.AppEnv == "production" || cfg.AppEnv == "staging")
+	passwordMinLength := service.DefaultPasswordMinLength
+	if dependencies.Password != nil {
+		passwordMinLength = dependencies.Password.MinLength()
+	}
+	authHandler := handler.NewAuthHandler(dependencies.Auth, cfg.CORSAllowedOrigins, cfg.AppEnv == "production" || cfg.AppEnv == "staging", passwordMinLength, dependencies.Admin, dependencies.Policy)
 	memberHandler := handler.NewMemberHandler(dependencies.Members)
-	penaltyHandler := handler.NewPenaltyHandler(dependencies.Penalties, cfg.EvidenceMaxBytes, service.UTCNow)
+	penaltyHandler := handler.NewPenaltyHandler(dependencies.Penalties, cfg.EvidenceMaxBytes, service.UTCNow, dependencies.Policy)
 	adminHandler := handler.NewAdminHandler(dependencies.Admin)
 
 	api := engine.Group("/api/v1")
@@ -78,8 +84,28 @@ func registerAPI(engine *gin.Engine, cfg config.Config, dependencies Dependencie
 
 	protected := api.Group("")
 	protected.Use(appmiddleware.Authentication(dependencies.Auth))
-	protected.GET("/auth/me", authHandler.Me)
 	protected.POST("/auth/logout", authHandler.Logout)
+	protected.Use(appmiddleware.ResolvePermissions(dependencies.Admin))
+	protected.GET("/auth/me", authHandler.Me)
+	protected.GET("/options", appmiddleware.Require(dependencies.Policy, authz.ReadMetadata), adminHandler.ListOptions)
+	protected.PATCH("/options/:kind", appmiddleware.Require(dependencies.Policy, authz.ReadMetadata), adminHandler.UpdateOptionList)
+	protected.GET("/role-permissions", appmiddleware.Require(dependencies.Policy, authz.WriteUserRoles), adminHandler.ListRolePermissions)
+	protected.PATCH("/role-permissions/:role", appmiddleware.Require(dependencies.Policy, authz.WriteUserRoles), adminHandler.UpdateRolePermissions)
+	if dependencies.Password != nil {
+		passwords := handler.NewPasswordHandler(dependencies.Password, authHandler)
+		api.POST("/auth/password/login", passwords.RequireOrigin, passwords.Login)
+		protected.PATCH("/auth/password", passwords.RequireOrigin, passwords.Set)
+	}
+	if dependencies.Passkey != nil {
+		passkeys := handler.NewPasskeyHandler(dependencies.Passkey, authHandler)
+		login := api.Group("/auth/passkey/login", passkeys.RequireOrigin)
+		login.POST("/begin", passkeys.BeginLogin)
+		login.POST("/finish", passkeys.FinishLogin)
+		register := protected.Group("/auth/passkey/register", passkeys.RequireOrigin)
+		register.POST("/begin", passkeys.BeginRegistration)
+		register.POST("/finish", passkeys.FinishRegistration)
+		protected.PATCH("/users/:id/police-id", passkeys.RequireOrigin, passkeys.SetPoliceID)
+	}
 
 	protected.GET("/members", appmiddleware.Require(dependencies.Policy, authz.ReadMembers), memberHandler.List)
 	protected.POST("/members", appmiddleware.Require(dependencies.Policy, authz.WriteMembers), memberHandler.Create)
@@ -107,6 +133,7 @@ func registerAPI(engine *gin.Engine, cfg config.Config, dependencies Dependencie
 	protected.GET("/users", appmiddleware.Require(dependencies.Policy, authz.ReadUsers), adminHandler.ListUsers)
 	protected.POST("/users", appmiddleware.Require(dependencies.Policy, authz.WriteUserRoles), adminHandler.CreateUser)
 	protected.PATCH("/users/:id/role", appmiddleware.Require(dependencies.Policy, authz.WriteUserRoles), adminHandler.UpdateUserRole)
+	protected.PATCH("/users/:id/name", appmiddleware.Require(dependencies.Policy, authz.WriteUserRoles), adminHandler.RenameUser)
 	protected.GET("/audit-logs", appmiddleware.Require(dependencies.Policy, authz.ReadAudit), adminHandler.ListAuditLogs)
 	protected.GET("/announcements", appmiddleware.Require(dependencies.Policy, authz.ReadAnnouncements), adminHandler.ListAnnouncements)
 	protected.POST("/announcements", appmiddleware.Require(dependencies.Policy, authz.WriteAnnouncements), adminHandler.CreateAnnouncement)

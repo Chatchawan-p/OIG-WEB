@@ -55,7 +55,7 @@ func Require(policy *authz.Policy, action authz.Action) gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		if !policy.Can(actor.Role, action) {
+		if !policy.Allows(c.Request.Context(), actor.Role, action) {
 			response.Failure(c, http.StatusForbidden, "permission denied", "FORBIDDEN", nil)
 			c.Abort()
 			return
@@ -79,4 +79,21 @@ func MustActor(c *gin.Context) model.User {
 		panic(apperror.ErrUnauthorized)
 	}
 	return actor
+}
+
+type PermissionResolver interface {
+	WithPermissionSnapshot(context.Context, model.Role) (context.Context, error)
+}
+
+func ResolvePermissions(resolver PermissionResolver) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ctx, err := resolver.WithPermissionSnapshot(c.Request.Context(), MustActor(c).Role)
+		if err != nil {
+			response.FromError(c, err)
+			c.Abort()
+			return
+		}
+		c.Request = c.Request.WithContext(ctx)
+		c.Next()
+	}
 }

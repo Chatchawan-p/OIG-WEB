@@ -73,8 +73,8 @@ func TestDepartmentsIncludeLegacyDefaultsWithoutDuplicates(t *testing.T) {
 		model.PoliceMember{MemberID: "m2", PoliceID: "P2", Department: "Custom"},
 	)
 	items, err := service.Departments(context.Background(), model.User{UserID: "u", Role: model.RoleScreener})
-	if err != nil || len(items) != 4 {
-		t.Fatalf("Departments() = %#v, %v, want 3 defaults + Custom", items, err)
+	if err != nil || len(items) != len(DefaultDepartments)+1 || items[0] != DefaultDepartments[0] || items[len(items)-1] != "Custom" {
+		t.Fatalf("Departments() = %#v, %v, want every default + Custom", items, err)
 	}
 }
 
@@ -85,14 +85,14 @@ func TestCreateUserFollowsRoleHierarchy(t *testing.T) {
 	admin := model.User{UserID: "usr_admin", Role: model.RoleAdmin}
 	const id = "123456789012345678"
 
-	created, err := service.CreateUser(context.Background(), owner, id, "Admin", "")
+	created, err := service.CreateUser(context.Background(), owner, CreateUserCommand{DiscordID: id, Role: "Admin"})
 	if err != nil {
 		t.Fatalf("Owner CreateUser() error = %v", err)
 	}
 	if created.Role != model.RoleAdmin || created.DisplayName != "User ID: "+id || created.TokenVersion != 0 || len(store.Audits) != 1 {
 		t.Fatalf("unexpected user or audit: %#v audits=%d", created, len(store.Audits))
 	}
-	if _, err := service.CreateUser(context.Background(), owner, id, "Guest", ""); !errors.Is(err, apperror.ErrConflict) {
+	if _, err := service.CreateUser(context.Background(), owner, CreateUserCommand{DiscordID: id, Role: "Guest"}); !errors.Is(err, apperror.ErrConflict) {
 		t.Fatalf("duplicate Discord ID error = %v, want conflict", err)
 	}
 	cases := []struct {
@@ -103,19 +103,19 @@ func TestCreateUserFollowsRoleHierarchy(t *testing.T) {
 		wantErr error
 	}{
 		{"owner role is never assignable", owner, "223456789012345678", "Owner", apperror.ErrForbidden},
-		{"screener cannot create screener", screener, "323456789012345678", "Screener", apperror.ErrForbidden},
-		{"admin cannot manage users", admin, "423456789012345678", "Guest", apperror.ErrForbidden},
-		{"screener can create admin", screener, "523456789012345678", "Admin", nil},
+		{"admin cannot create screener", admin, "323456789012345678", "Screener", apperror.ErrForbidden},
+		{"screener cannot manage users", screener, "423456789012345678", "Guest", apperror.ErrForbidden},
+		{"admin can create admin", admin, "523456789012345678", "Admin", nil},
 	}
 	for _, tt := range cases {
-		_, err := service.CreateUser(context.Background(), tt.actor, tt.id, tt.role, "")
+		_, err := service.CreateUser(context.Background(), tt.actor, CreateUserCommand{DiscordID: tt.id, Role: tt.role})
 		if tt.wantErr == nil && err != nil || tt.wantErr != nil && !errors.Is(err, tt.wantErr) {
 			t.Fatalf("%s: error = %v, want %v", tt.name, err, tt.wantErr)
 		}
 	}
 	for _, badID := range []string{"", "abc", "12345", "1234567890123456789012"} {
 		var validation *apperror.ValidationError
-		if _, err := service.CreateUser(context.Background(), owner, badID, "Admin", ""); !errors.As(err, &validation) {
+		if _, err := service.CreateUser(context.Background(), owner, CreateUserCommand{DiscordID: badID, Role: "Admin"}); !errors.As(err, &validation) {
 			t.Fatalf("Discord ID %q error = %v, want validation error", badID, err)
 		}
 	}

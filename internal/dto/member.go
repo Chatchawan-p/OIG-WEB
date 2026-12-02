@@ -14,7 +14,7 @@ type CreateMemberRequest struct {
 }
 
 type BulkCreateMembersRequest struct {
-	Members []CreateMemberRequest `json:"members" binding:"required,min=1,max=100"`
+	Members []CreateMemberRequest `json:"members" binding:"required,min=1,max=10"`
 }
 
 type UpdateMemberRequest struct {

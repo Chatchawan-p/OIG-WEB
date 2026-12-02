@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -20,7 +21,7 @@ func ownerUser() model.User { return model.User{UserID: "usr_owner", Role: model
 func TestMemberCreationDuplicateAndAudit(t *testing.T) {
 	store := memory.New()
 	service := NewMemberService(store, authz.New(), fixedTime)
-	command := MemberCommand{PoliceID: "P-001", Generation: 10, FullName: "Officer One", Department: "OIG"}
+	command := MemberCommand{PoliceID: "670001", Generation: 67, FullName: "Officer One", Department: "OIG"}
 	member, err := service.Create(context.Background(), ownerUser(), command)
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
@@ -38,8 +39,8 @@ func TestBulkCreateIsAtomicForRequestDuplicates(t *testing.T) {
 	store := memory.New()
 	service := NewMemberService(store, authz.New(), fixedTime)
 	_, err := service.BulkCreate(context.Background(), ownerUser(), []MemberCommand{
-		{PoliceID: "P-001", Generation: 1, FullName: "One"},
-		{PoliceID: "P-001", Generation: 2, FullName: "Two"},
+		{PoliceID: "670001", Generation: 67, FullName: "One"},
+		{PoliceID: "670001", Generation: 68, FullName: "Two"},
 	})
 	var validation *apperror.ValidationError
 	if !errors.As(err, &validation) {
@@ -161,5 +162,72 @@ func TestAuditDescriptionsAreReadableThai(t *testing.T) {
 		if store.Audits[i].Description != description {
 			t.Fatalf("audit[%d] = %q, want %q", i, store.Audits[i].Description, description)
 		}
+	}
+}
+
+func TestBulkCreateRejectsMoreThanTheLimit(t *testing.T) {
+	store := memory.New()
+	service := NewMemberService(store, authz.New(), fixedTime)
+	commands := make([]MemberCommand, MaxBulkMembers+1)
+	for i := range commands {
+		commands[i] = MemberCommand{PoliceID: fmt.Sprintf("%d", 670000+i), Generation: 67, FullName: "Person"}
+	}
+	var validation *apperror.ValidationError
+	if _, err := service.BulkCreate(context.Background(), ownerUser(), commands); !errors.As(err, &validation) {
+		t.Fatalf("BulkCreate() with %d members error = %v, want validation error", len(commands), err)
+	}
+	if created, err := service.BulkCreate(context.Background(), ownerUser(), commands[:MaxBulkMembers]); err != nil || len(created) != MaxBulkMembers {
+		t.Fatalf("BulkCreate() at the limit = %d members, %v", len(created), err)
+	}
+}
+
+func TestMemberUpdateWithUnchangedValuesWritesNothing(t *testing.T) {
+	store := memory.New()
+	store.SeedMembers(model.PoliceMember{MemberID: "m1", PoliceID: "P1", Generation: 3, FullName: "Alpha", Department: "OIG", EmploymentStatus: defaultEmploymentStatus})
+	service := NewMemberService(store, authz.New(), fixedTime)
+	same, department := "Alpha", "OIG"
+	if _, err := service.Update(context.Background(), ownerUser(), "m1", MemberPatch{FullName: &same, Department: &department}); err != nil {
+		t.Fatalf("Update() error = %v", err)
+	}
+	if len(store.Audits) != 0 || len(store.History) != 0 {
+		t.Fatalf("unchanged update wrote audits=%d history=%d", len(store.Audits), len(store.History))
+	}
+	changed := "Beta"
+	if _, err := service.Update(context.Background(), ownerUser(), "m1", MemberPatch{FullName: &changed, Department: &department}); err != nil || len(store.Audits) != 1 {
+		t.Fatalf("changed update: audits=%d err=%v", len(store.Audits), err)
+	}
+}
+
+func TestNewMembersNeedAShortGenerationAndASixDigitPoliceID(t *testing.T) {
+	store := memory.New()
+	service := NewMemberService(store, authz.New(), fixedTime)
+	bad := []MemberCommand{
+		{PoliceID: "670001", Generation: 1000, FullName: "Person"},
+		{PoliceID: "670001", Generation: 0, FullName: "Person"},
+		{PoliceID: "6701", Generation: 67, FullName: "Person"},
+		{PoliceID: "6700012", Generation: 67, FullName: "Person"},
+		{PoliceID: "67000A", Generation: 67, FullName: "Person"},
+		{PoliceID: "", Generation: 67, FullName: "Person"},
+	}
+	for _, command := range bad {
+		var validation *apperror.ValidationError
+		if _, err := service.Create(context.Background(), ownerUser(), command); !errors.As(err, &validation) {
+			t.Fatalf("Create(%+v) error = %v, want validation error", command, err)
+		}
+		if _, err := service.BulkCreate(context.Background(), ownerUser(), []MemberCommand{command}); !errors.As(err, &validation) {
+			t.Fatalf("BulkCreate(%+v) error = %v, want validation error", command, err)
+		}
+	}
+	if len(store.Members) != 0 {
+		t.Fatalf("rejected commands created %d members", len(store.Members))
+	}
+	if _, err := service.Create(context.Background(), ownerUser(), MemberCommand{PoliceID: "670001", Generation: 999, FullName: "Person"}); err != nil {
+		t.Fatalf("Create() at the limits error = %v", err)
+	}
+	// Existing members with older, shorter IDs stay editable.
+	store.SeedMembers(model.PoliceMember{MemberID: "old", PoliceID: "5001", Generation: 50, FullName: "Old", EmploymentStatus: defaultEmploymentStatus})
+	name := "Old Name"
+	if _, err := service.Update(context.Background(), ownerUser(), "old", MemberPatch{FullName: &name}); err != nil {
+		t.Fatalf("Update() of a legacy member error = %v", err)
 	}
 }

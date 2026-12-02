@@ -217,7 +217,7 @@ const docTemplate = `{
         },
         "/api/v1/auth/discord/callback": {
             "get": {
-                "description": "Validates OAuth state, exchanges the code server-side, resolves a pre-provisioned user, and issues a JWT. If return_to was set, redirects (HTTP 303) to that destination; otherwise returns JSON.",
+                "description": "Validates OAuth state and resolves the Discord user. With an allowed return_to, successful logins and unregistered accounts redirect to the frontend. Other results return JSON.",
                 "produces": [
                     "application/json"
                 ],
@@ -260,6 +260,9 @@ const docTemplate = `{
                             ]
                         }
                     },
+                    "303": {
+                        "description": "Redirect to the allowed frontend"
+                    },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
@@ -292,7 +295,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "example": "http://localhost:3000",
-                        "description": "Optional frontend destination URL after successful login (e.g. http://localhost:3000). Must match an allowed frontend origin. Do NOT use DISCORD_REDIRECT_URI here.",
+                        "description": "Optional frontend destination URL (e.g. http://localhost:3000). Must match an allowed frontend origin. Do NOT use DISCORD_REDIRECT_URI here.",
                         "name": "return_to",
                         "in": "query"
                     }
@@ -382,6 +385,441 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/auth/passkey/login/begin": {
+            "post": {
+                "description": "Returns WebAuthn request options and sets a short-lived state cookie. Options do not disclose whether the Police ID has an account.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Start Police ID and passkey login",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Configured frontend origin",
+                        "name": "Origin",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Police ID",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.PoliceIDRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.PasskeyOptions"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/passkey/login/finish": {
+            "post": {
+                "description": "Requires the state cookie and the assertion returned by WebAuthn get. Successful verification sets the normal OIG session cookie.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Verify a passkey and start an OIG session",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Configured frontend origin",
+                        "name": "Origin",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "WebAuthn assertion credential JSON",
+                        "name": "credential",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.PasskeyCredential"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.AuthUser"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/passkey/register/begin": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires a linked Police ID. Returns WebAuthn creation options and sets a short-lived state cookie.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Start passkey registration for the signed-in user",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Configured frontend origin",
+                        "name": "Origin",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.PasskeyOptions"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/passkey/register/finish": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the state cookie and the credential returned by WebAuthn create. The user must verify on the authenticator.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Register the signed-in user's passkey",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Configured frontend origin",
+                        "name": "Origin",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "WebAuthn registration credential JSON",
+                        "name": "credential",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.PasskeyCredential"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/password": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires a linked Police ID. An existing password must be supplied to change it. Changing a password revokes other sessions and refreshes the current cookie.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Set or change the signed-in user's login password",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Allowed frontend origin",
+                        "name": "Origin",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "New password and current password when applicable",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.SetPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.AuthUser"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/password/login": {
+            "post": {
+                "description": "Uses the password set by the account holder and sets the OIG session cookie. Unknown accounts and incorrect passwords return the same error.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Sign in with Police ID and password",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Allowed frontend origin",
+                        "name": "Origin",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Police ID and password",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.PasswordLoginRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.AuthUser"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/evidence/{id}": {
             "get": {
                 "security": [
@@ -461,6 +899,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Department",
                         "name": "deptFilter",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Unit (matches legacy spellings such as D.O.A and DOA)",
+                        "name": "unitFilter",
                         "in": "query"
                     },
                     {
@@ -988,6 +1432,152 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/options": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the rank, name prefix, department, and unit lists. A list that was never saved is at revision zero with the built-in defaults.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Administration"
+                ],
+                "summary": "List the choices offered in the member forms",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/dto.OptionList"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/options/{kind}": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner only. Send the current revision and either the complete list (` + "`" + `items` + "`" + `) or only what changed: ` + "`" + `remove` + "`" + ` (names), ` + "`" + `update` + "`" + ` (` + "`" + `name` + "`" + `, optional ` + "`" + `newName` + "`" + `, optional ` + "`" + `image` + "`" + `; an empty image removes it), ` + "`" + `add` + "`" + ` (appended) and ` + "`" + `order` + "`" + ` (the complete final order, only when it changed). The two forms cannot be mixed. Each entry has a name and an optional small image data URL (PNG, WebP or JPEG, at most 32 KB). Names are trimmed and must be unique, and \"-\", \"ไม่ระบุ\" and \"ไม่มี\" are reserved. Existing members keep their stored values. A stale revision returns 409.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Administration"
+                ],
+                "summary": "Change one option list",
+                "parameters": [
+                    {
+                        "enum": [
+                            "rank",
+                            "medicalPrefix",
+                            "department",
+                            "unit"
+                        ],
+                        "type": "string",
+                        "description": "List kind",
+                        "name": "kind",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Current revision plus either the complete list or the changes",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.UpdateOptionListRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.OptionList"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/penalties": {
             "post": {
                 "security": [
@@ -1272,7 +1862,7 @@ const docTemplate = `{
                 "tags": [
                     "Penalty Catalog"
                 ],
-                "summary": "Create a penalty catalog rule (Owner/Admin)",
+                "summary": "Create a penalty catalog rule (requires catalog:write)",
                 "parameters": [
                     {
                         "description": "Rule",
@@ -1322,7 +1912,7 @@ const docTemplate = `{
                 "tags": [
                     "Penalty Catalog"
                 ],
-                "summary": "Delete a penalty catalog rule (Owner/Admin)",
+                "summary": "Delete a penalty catalog rule (requires catalog:write)",
                 "parameters": [
                     {
                         "type": "string",
@@ -1356,7 +1946,7 @@ const docTemplate = `{
                 "tags": [
                     "Penalty Catalog"
                 ],
-                "summary": "Update a penalty catalog rule (Owner/Admin)",
+                "summary": "Update a penalty catalog rule (requires catalog:write)",
                 "parameters": [
                     {
                         "type": "string",
@@ -1600,6 +2190,144 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/role-permissions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner and Screener can view current grants for Admin, Screener, and Guest. Revision zero uses the original defaults.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Administration"
+                ],
+                "summary": "List permissions by system role",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/dto.RolePermissions"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/role-permissions/{role}": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner only. Send the current revision and either the full list of enabled permission IDs (` + "`" + `permissions` + "`" + `) or only the changes: ` + "`" + `grant` + "`" + ` (IDs to turn on) and ` + "`" + `revoke` + "`" + ` (IDs to turn off). The two forms cannot be mixed. A stale revision returns 409.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Administration"
+                ],
+                "summary": "Change the editable permissions for Admin or Screener",
+                "parameters": [
+                    {
+                        "enum": [
+                            "Admin",
+                            "Screener"
+                        ],
+                        "type": "string",
+                        "description": "System role",
+                        "name": "role",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Current revision plus either the full set or the grant/revoke changes",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.UpdateRolePermissionsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.RolePermissions"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/users": {
             "get": {
                 "security": [
@@ -1658,7 +2386,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The user can log in with Discord afterwards. When no name is given a placeholder is used until the first login.",
+                "description": "Owners may link a unique Police ID as part of account creation. Discord is available for initial sign-in. When no name is given a placeholder is used until the first login.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1671,7 +2399,7 @@ const docTemplate = `{
                 "summary": "Add a user by Discord ID with a role (Owner/Screener, same hierarchy as role changes)",
                 "parameters": [
                     {
-                        "description": "Discord ID and role",
+                        "description": "Discord ID, role, and optional name and Police ID",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -1699,8 +2427,185 @@ const docTemplate = `{
                             ]
                         }
                     },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/users/{id}/name": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner only. Updates the OIG display name, including for the Owner's own account.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Users"
+                ],
+                "summary": "Change an account's display name",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Stable user ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "New display name",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.RenameUserRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.User"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/users/{id}/police-id": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner only. An empty Police ID removes the link. Changing an existing link clears its password and passkey and revokes active tokens.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Link a Police ID to a user account",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Stable user ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Configured frontend origin",
+                        "name": "Origin",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Police ID as a string, or an empty string to remove it",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.PoliceIDRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/response.Envelope"
                         }
@@ -1964,6 +2869,12 @@ const docTemplate = `{
                     "type": "string",
                     "example": "123456789012345678"
                 },
+                "hasPasskey": {
+                    "type": "boolean"
+                },
+                "hasPassword": {
+                    "type": "boolean"
+                },
                 "id": {
                     "type": "string",
                     "example": "usr_0123456789abcdef"
@@ -1975,6 +2886,19 @@ const docTemplate = `{
                 "name": {
                     "type": "string",
                     "example": "Inspector General"
+                },
+                "passwordMinLength": {
+                    "type": "integer",
+                    "example": 15
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.Permission"
+                    }
+                },
+                "policeId": {
+                    "type": "string"
                 },
                 "role": {
                     "type": "string",
@@ -1995,7 +2919,7 @@ const docTemplate = `{
             "properties": {
                 "members": {
                     "type": "array",
-                    "maxItems": 100,
+                    "maxItems": 10,
                     "minItems": 1,
                     "items": {
                         "$ref": "#/definitions/dto.CreateMemberRequest"
@@ -2123,6 +3047,10 @@ const docTemplate = `{
                 "name": {
                     "type": "string",
                     "example": "Officer Name"
+                },
+                "policeId": {
+                    "type": "string",
+                    "example": "0012"
                 },
                 "role": {
                     "type": "string",
@@ -2271,6 +3199,74 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.OptionItem": {
+            "type": "object",
+            "properties": {
+                "image": {
+                    "type": "string",
+                    "example": "data:image/webp;base64,UklGR..."
+                },
+                "name": {
+                    "type": "string",
+                    "example": "K-9"
+                }
+            }
+        },
+        "dto.OptionItemUpdate": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "image": {
+                    "type": "string",
+                    "example": "data:image/webp;base64,UklGR..."
+                },
+                "name": {
+                    "type": "string",
+                    "example": "DOA"
+                },
+                "newName": {
+                    "type": "string",
+                    "example": "DOA-2"
+                }
+            }
+        },
+        "dto.OptionList": {
+            "type": "object",
+            "properties": {
+                "defaults": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.OptionItem"
+                    }
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "rank",
+                        "medicalPrefix",
+                        "department",
+                        "unit"
+                    ],
+                    "example": "unit"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "หน่วย"
+                },
+                "revision": {
+                    "type": "integer",
+                    "example": 0
+                }
+            }
+        },
         "dto.Pagination": {
             "type": "object",
             "properties": {
@@ -2308,6 +3304,57 @@ const docTemplate = `{
                 },
                 "penaltyCount": {
                     "type": "integer"
+                }
+            }
+        },
+        "dto.PasskeyCredential": {
+            "type": "object",
+            "properties": {
+                "authenticatorAttachment": {
+                    "type": "string"
+                },
+                "clientExtensionResults": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "id": {
+                    "type": "string"
+                },
+                "rawId": {
+                    "type": "string"
+                },
+                "response": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "type": {
+                    "type": "string",
+                    "example": "public-key"
+                }
+            }
+        },
+        "dto.PasskeyOptions": {
+            "type": "object",
+            "properties": {
+                "publicKey": {
+                    "type": "object",
+                    "additionalProperties": {}
+                }
+            }
+        },
+        "dto.PasswordLoginRequest": {
+            "type": "object",
+            "required": [
+                "password",
+                "policeId"
+            ],
+            "properties": {
+                "password": {
+                    "type": "string"
+                },
+                "policeId": {
+                    "type": "string",
+                    "example": "0012"
                 }
             }
         },
@@ -2477,6 +3524,96 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.Permission": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "members:read"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "ดูรายชื่อสมาชิก"
+                }
+            }
+        },
+        "dto.PermissionState": {
+            "type": "object",
+            "properties": {
+                "editable": {
+                    "type": "boolean"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "members:read"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "ดูรายชื่อสมาชิก"
+                }
+            }
+        },
+        "dto.PoliceIDRequest": {
+            "type": "object",
+            "properties": {
+                "policeId": {
+                    "type": "string",
+                    "example": "1234"
+                }
+            }
+        },
+        "dto.RenameUserRequest": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "Officer Name"
+                }
+            }
+        },
+        "dto.RolePermissions": {
+            "type": "object",
+            "properties": {
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.PermissionState"
+                    }
+                },
+                "revision": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "role": {
+                    "type": "string",
+                    "enum": [
+                        "Admin",
+                        "Screener",
+                        "Guest"
+                    ]
+                }
+            }
+        },
+        "dto.SetPasswordRequest": {
+            "type": "object",
+            "required": [
+                "password"
+            ],
+            "properties": {
+                "currentPassword": {
+                    "type": "string"
+                },
+                "password": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.UpdateMemberRequest": {
             "type": "object",
             "properties": {
@@ -2521,11 +3658,96 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.UpdateOptionListRequest": {
+            "type": "object",
+            "required": [
+                "revision"
+            ],
+            "properties": {
+                "add": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.OptionItem"
+                    }
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.OptionItem"
+                    }
+                },
+                "order": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "remove": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "Old unit"
+                    ]
+                },
+                "revision": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "update": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.OptionItemUpdate"
+                    }
+                }
+            }
+        },
         "dto.UpdatePenaltyTypeRequest": {
             "type": "object",
             "properties": {
                 "behavior": {
                     "$ref": "#/definitions/dto.PenaltyBehavior"
+                }
+            }
+        },
+        "dto.UpdateRolePermissionsRequest": {
+            "type": "object",
+            "required": [
+                "revision"
+            ],
+            "properties": {
+                "grant": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "announcements:write"
+                    ]
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "members:read",
+                        "penalties:read"
+                    ]
+                },
+                "revision": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "revoke": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "members:delete"
+                    ]
                 }
             }
         },
@@ -2561,6 +3783,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                },
+                "policeId": {
                     "type": "string"
                 },
                 "role": {

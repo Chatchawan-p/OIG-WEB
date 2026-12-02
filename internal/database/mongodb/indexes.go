@@ -21,7 +21,15 @@ func (db *Database) EnsureIndexes(ctx context.Context) error {
 		{collection: "users", models: []mongo.IndexModel{
 			{Keys: bson.D{{Key: "user_id", Value: 1}}, Options: uniqueIndex("uq_users_user_id")},
 			{Keys: bson.D{{Key: "discord_id", Value: 1}}, Options: options.Index().SetUnique(true).SetName("uq_users_discord_id")},
+			{Keys: bson.D{{Key: "police_id", Value: 1}}, Options: uniqueIndex("uq_users_police_id").SetSparse(true)},
+			{Keys: bson.D{{Key: "passkey_id_hash", Value: 1}}, Options: uniqueIndex("uq_users_passkey_id").SetSparse(true)},
 			{Keys: bson.D{{Key: "role", Value: 1}}, Options: namedIndex("ix_users_role")},
+		}},
+		{collection: "passkey_logins", models: []mongo.IndexModel{
+			{Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: namedIndex("ttl_passkey_logins").SetExpireAfterSeconds(0)},
+		}},
+		{collection: "password_attempts", models: []mongo.IndexModel{
+			{Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: namedIndex("ttl_password_attempts").SetExpireAfterSeconds(0)},
 		}},
 		{collection: "police_members", models: []mongo.IndexModel{
 			{Keys: bson.D{{Key: "member_id", Value: 1}}, Options: options.Index().SetUnique(true).SetName("uq_members_member_id")},

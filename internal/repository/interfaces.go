@@ -18,6 +18,7 @@ type MemberFilter struct {
 	EmploymentStatus string
 	Discipline       string
 	Department       string
+	Unit             string
 	GenerationMin    *int
 	GenerationMax    *int
 	Page             Page
@@ -25,14 +26,34 @@ type MemberFilter struct {
 
 type AuditFilter struct{ Page Page }
 
+type RolePermissionRepository interface {
+	FindRolePermissions(context.Context, model.Role) (model.RolePermissions, error)
+	SaveRolePermissionsWithAudit(context.Context, model.RolePermissions, int64, model.AuditLog) error
+}
+
+type PasskeyRepository interface {
+	FindUserByID(context.Context, string) (model.User, error)
+	FindUserByPoliceID(context.Context, string) (model.User, error)
+	SetUserPoliceID(context.Context, model.User, string, model.AuditLog) error
+	SavePasskey(context.Context, model.User, string, []byte, model.AuditLog) error
+	RecordPasskeyLogin(context.Context, model.User, []byte, string, time.Time, model.AuditLog) error
+}
+
+type PasswordRepository interface {
+	FindUserByPoliceID(context.Context, string) (model.User, error)
+	SavePassword(context.Context, model.User, []byte, model.AuditLog) error
+	UsePasswordAttempt(context.Context, string, time.Time, int) (bool, error)
+}
+
 type UserRepository interface {
 	FindUserByID(context.Context, string) (model.User, error)
 	FindUserByDiscordID(context.Context, string) (model.User, error)
 	ListUsers(context.Context, Page) ([]model.User, int64, error)
 	UpdateUserRoleWithAudit(context.Context, string, model.Role, time.Time, model.AuditLog) (model.User, error)
+	RenameUserWithAudit(context.Context, model.User, string, model.AuditLog) (model.User, error)
 	UpdateUserDiscordIDWithAudit(context.Context, string, string, time.Time, model.AuditLog) (model.User, error)
 	IncrementTokenVersion(context.Context, string, time.Time) error
-	UpdateUserProfile(ctx context.Context, userID, displayName, avatarURL string, now time.Time) error
+	UpdateUserProfile(ctx context.Context, user model.User, displayName, avatarURL string, now time.Time) error
 	CreateUserWithAudit(context.Context, model.User, model.AuditLog) error
 	CountUsersByRoles(context.Context, ...model.Role) (int64, error)
 }
@@ -81,11 +102,18 @@ type AnnouncementRepository interface {
 	DeleteAnnouncementWithAudit(context.Context, string, model.AuditLog) error
 }
 
+type OptionRepository interface {
+	FindOptionList(context.Context, string) (model.OptionList, error)
+	SaveOptionListWithAudit(context.Context, model.OptionList, int64, model.AuditLog) error
+}
+
 type MetadataRepository interface {
 	ListDepartments(context.Context) ([]string, error)
 }
 
 type Store interface {
+	RolePermissionRepository
+	OptionRepository
 	UserRepository
 	MemberRepository
 	PenaltyRepository

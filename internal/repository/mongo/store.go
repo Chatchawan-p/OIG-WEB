@@ -77,7 +77,24 @@ func (s *Store) ListUsers(ctx context.Context, page repository.Page) ([]model.Us
 func (s *Store) UpdateUserRoleWithAudit(ctx context.Context, userID string, role model.Role, now time.Time, audit model.AuditLog) (model.User, error) {
 	var updated model.User
 	err := s.db.WithTransaction(ctx, func(tx context.Context) error {
-		err := s.users().FindOneAndUpdate(tx, bson.M{"user_id": userID}, bson.M{"$set": bson.M{"role": role, "updated_at": now}, "$inc": bson.M{"token_version": 1}}, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&updated)
+		err := s.users().FindOneAndUpdate(tx, bson.M{"user_id": userID}, bson.M{"$set": bson.M{"role": role, "updated_at": now}}, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&updated)
+		if err != nil {
+			return mapError(err)
+		}
+		_, err = s.audits().InsertOne(tx, audit)
+		return mapError(err)
+	})
+	return updated, err
+}
+
+func (s *Store) RenameUserWithAudit(ctx context.Context, user model.User, name string, audit model.AuditLog) (model.User, error) {
+	var updated model.User
+	err := s.db.WithTransaction(ctx, func(tx context.Context) error {
+		update := bson.M{"$set": bson.M{"display_name": name, "display_name_managed": true, "updated_at": audit.CreatedAt}}
+		err := s.users().FindOneAndUpdate(tx, userDisplayNameFilter(user), update, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&updated)
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return apperror.ErrConflict
+		}
 		if err != nil {
 			return mapError(err)
 		}
@@ -90,7 +107,12 @@ func (s *Store) UpdateUserRoleWithAudit(ctx context.Context, userID string, role
 func (s *Store) UpdateUserDiscordIDWithAudit(ctx context.Context, userID, newDiscordID string, now time.Time, audit model.AuditLog) (model.User, error) {
 	var updated model.User
 	err := s.db.WithTransaction(ctx, func(tx context.Context) error {
-		err := s.users().FindOneAndUpdate(tx, bson.M{"user_id": userID}, bson.M{"$set": bson.M{"discord_id": newDiscordID, "updated_at": now}, "$inc": bson.M{"token_version": 1}}, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&updated)
+		update := bson.M{
+			"$set":   bson.M{"discord_id": newDiscordID, "updated_at": now},
+			"$unset": bson.M{"passkey": "", "passkey_id_hash": "", "police_id": "", "password_hash": ""},
+			"$inc":   bson.M{"token_version": 1},
+		}
+		err := s.users().FindOneAndUpdate(tx, bson.M{"user_id": userID}, update, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&updated)
 		if err != nil {
 			return mapError(err)
 		}
@@ -111,9 +133,17 @@ func (s *Store) IncrementTokenVersion(ctx context.Context, userID string, now ti
 	return nil
 }
 
-// UpdateUserProfile refreshes display fields only; it never touches role or token version.
-func (s *Store) UpdateUserProfile(ctx context.Context, userID, displayName, avatarURL string, now time.Time) error {
-	result, err := s.users().UpdateOne(ctx, bson.M{"user_id": userID}, bson.M{"$set": bson.M{"display_name": displayName, "avatar_url": avatarURL, "updated_at": now}})
+// UpdateUserProfile refreshes display fields from Discord. An assigned name takes priority.
+func (s *Store) UpdateUserProfile(ctx context.Context, user model.User, displayName, avatarURL string, now time.Time) error {
+	filter := bson.M{"user_id": user.UserID}
+	fields := bson.M{"avatar_url": avatarURL, "updated_at": now}
+	if displayName != user.DisplayName {
+		filter = userDisplayNameFilter(user)
+		filter["display_name_managed"] = bson.M{"$ne": true}
+		fields["display_name"] = displayName
+	}
+	filter["discord_id"] = user.DiscordID
+	result, err := s.users().UpdateOne(ctx, filter, bson.M{"$set": fields})
 	if err != nil {
 		return err
 	}
@@ -121,6 +151,14 @@ func (s *Store) UpdateUserProfile(ctx context.Context, userID, displayName, avat
 		return apperror.ErrNotFound
 	}
 	return nil
+}
+
+func userDisplayNameFilter(user model.User) bson.M {
+	filter := bson.M{"user_id": user.UserID, "display_name": user.DisplayName}
+	if user.DisplayName == "" {
+		filter["display_name"] = bson.M{"$in": bson.A{nil, ""}}
+	}
+	return filter
 }
 
 func (s *Store) CreateUserWithAudit(ctx context.Context, user model.User, audit model.AuditLog) error {
@@ -165,6 +203,9 @@ func memberQuery(filter repository.MemberFilter, historyMemberIDs []string) bson
 	}
 	if filter.Department != "" {
 		query["department"] = filter.Department
+	}
+	if pattern := repository.UnitPattern(filter.Unit); pattern != "" {
+		query["unit"] = bson.M{"$regex": pattern}
 	}
 	if filter.Discipline != "" {
 		switch filter.Discipline {

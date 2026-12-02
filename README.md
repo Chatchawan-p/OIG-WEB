@@ -1,10 +1,10 @@
 # OIG Police Management API
 
-Production-oriented Go REST backend for migrating the OIG Police Management System away from Google Apps Script and Google Sheets. It implements Discord OAuth2, JWT authorization, members, disciplinary penalties, catalog administration, users/RBAC, audit logs, metadata, and protected evidence storage.
+Production-oriented Go REST backend for migrating the OIG Police Management System away from Google Apps Script and Google Sheets. It implements Discord OAuth2, Police ID login with a password or Passkey, JWT authorization, members, disciplinary penalties, catalog administration, users/RBAC, audit logs, metadata, and protected evidence storage.
 
 ## Requirements
 
-- Go 1.22+
+- Go 1.26+
 - MongoDB 7 (local compose configuration provided)
 - Docker with Compose (optional)
 
@@ -40,6 +40,22 @@ make docker-up
 
 The API listens on `http://localhost:8080` by default.
 
+## Police ID and password login
+
+1. In **ตั้งค่าระบบ** → **จัดการยศผู้ใช้งาน**, an Owner can add a user with a Discord ID, role, optional display name, and optional Police ID. An Owner can link an existing account from its Police ID column. The user signs in through Discord for the first time.
+2. In **ตั้งค่าระบบ**, select **ตั้งรหัสผ่าน**, choose a password, and confirm it. Use 1–128 characters for `oig_test` in development or test mode. Other configurations require 15–128 characters.
+3. At subsequent sign-ins, enter the Police ID and password. Use **เปลี่ยนรหัสผ่าน** with the current password to change it.
+
+If an account holder forgets their password, they can still sign in through Discord. An Owner can clear and relink the Police ID to allow a new password. Clearing or changing the link also clears any enrolled Passkey and revokes existing sessions.
+
+## Police ID and Passkey login
+
+1. Sign in through Discord. In **ตั้งค่าระบบ**, an Owner links a Police ID to the existing account under **จัดการยศผู้ใช้งาน**. Treat the input as a string so leading zeros are preserved.
+2. The account holder opens **ตั้งค่าระบบ** → **ลงทะเบียน Passkey** and confirms with their device.
+3. At subsequent sign-ins, enter the linked Police ID and use **เข้าสู่ระบบด้วย Passkey**. The device prompts for verification. One Passkey can be active per account. To reset it, an Owner can remove the link and assign the Police ID again after confirming the account. Changing or removing an existing link clears the password and Passkey and revokes current sessions.
+
+Use the same web origin for enrollment and login, and include it in `CORS_ALLOWED_ORIGINS`. The Passkey origin defaults to the scheme and host of `DISCORD_REDIRECT_URI`. Set `PASSKEY_ORIGIN` to the exact frontend origin if it differs. Use HTTPS or HTTP on `localhost` for local development.
+
 ## Implemented endpoints
 
 | Method | Path | Purpose |
@@ -47,15 +63,17 @@ The API listens on `http://localhost:8080` by default.
 | GET | `/health` | Process liveness; does not depend on MongoDB |
 | GET | `/ready` | Readiness; checks the MongoDB primary |
 | GET | `/swagger/index.html` | Swagger UI when `SWAGGER_ENABLED=true` |
-| GET/POST | `/api/v1/auth/...` | Discord login, current user, logout/revocation |
+| GET/POST/PATCH | `/api/v1/auth/...` | Discord, password and Passkey login, settings, current user, logout/revocation |
+| PATCH | `/api/v1/users/:id/police-id` | Owner links or clears the Police ID used for login |
 | GET/POST/PATCH/DELETE | `/api/v1/members...` | Member search, profile, bulk CRUD, status, disciplinary summary |
 | GET/POST/PATCH/DELETE | `/api/v1/penalty-types...` | Penalty types and their configurable behavior |
 | GET/POST | `/api/v1/penalties...` | Multipart penalty creation, details, pardon |
 | GET | `/api/v1/evidence/:id` | Authorized evidence image retrieval |
 | GET/POST/PATCH/DELETE | `/api/v1/penalty-rules...` | Penalty catalog |
 | GET/POST/PATCH | `/api/v1/users...` | User list, add by Discord ID, hierarchical role changes |
+| GET/PATCH | `/api/v1/role-permissions...` | View and configure system role permissions |
 | GET | `/api/v1/audit-logs` | Paginated immutable audit records |
-| GET/POST/DELETE | `/api/v1/announcements...` | Home-board announcements (Owner writes) |
+| GET/POST/DELETE | `/api/v1/announcements...` | Home-board announcements (Owner writes by default) |
 | GET | `/api/v1/metadata/departments` | Default plus stored department options |
 
 Every JSON response uses the documented `{status,message,data}` or `{status,message,error}` envelope. Evidence retrieval returns image bytes. See [docs/api-contract.md](docs/api-contract.md) and generated Swagger for complete route schemas.

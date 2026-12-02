@@ -30,7 +30,7 @@ No unknown rule should be invented during later phases.
 | Default departments: F.I.B, Metropolitant, Sheriff, merged with stored values | `GET /metadata/departments` returns the three defaults plus stored departments. |
 | Month penalties: expiry = creation instant + N calendar months (JS `setMonth`) | API: start is the Bangkok date of creation; expiry is N calendar months later in Bangkok. Differs by up to a day from legacy. |
 | Date-range penalties: `new Date('YYYY-MM-DD')` is UTC midnight and active while `expiry >= now` | **Deliberate deviation**: the end date is inclusive for the whole Bangkok day. Legacy ended at 07:00 Bangkok on the end date. Confirm with the owner. |
-| Role update: Admin cannot change Owner/Screener; Screener cannot change Owner/Screener; Owner unrestricted; unknown Discord IDs are appended as new users | **Deliberate deviation** (stricter): Owner is never assignable or changeable through the API, no self changes, Admin cannot change roles, unknown Discord IDs are added through `POST /api/v1/users` under the same hierarchy (Owner is never creatable); the placeholder name `User ID: <id>` is replaced with the Discord username at first login. |
+| Role update: Admin cannot change Owner/Screener; Screener cannot change Owner/Screener; Owner unrestricted; unknown Discord IDs are appended as new users | **Deliberate deviation** (stricter): Owner is never assignable or changeable through the API, no self changes, only Owner and Admin manage roles (Admin only among Admin/Guest, never a Screener; Screener has no role management per the project owner), unknown Discord IDs are added through `POST /api/v1/users` under the same hierarchy (Owner is never creatable); the placeholder name `User ID: <id>` is replaced with the Discord username at first login. |
 | Member delete had two modes: roster row only, or also wipe penalties and name history | **Deliberate deviation**: audited soft delete only; history is retained and the Police ID stays reserved. A hard-wipe mode is not offered. |
 | Audit log screen showed the latest 100 rows | Paginated, newest first. |
 | Evidence images optional, any number, stored in Drive and shared publicly by link | **Deviation**: one validated image is required and served only to authenticated users. |
@@ -52,7 +52,7 @@ A read-only walkthrough of the deployed Apps Script app (home, roster search, me
 | Legacy frontend action or behavior | Observed input/output | Proposed REST destination | Migration note |
 | --- | --- | --- | --- |
 | `verifyDiscord` | Sends OAuth `code` and client-selected `redirectUri`; receives a user object | `GET /api/v1/auth/discord/callback` | Server must validate state and configured redirect URI, exchange code, fetch Discord identity, find internal user, and issue JWT. |
-| `verifyPoliceId` | Sends only `pid` and treats a returned user as authenticated | None | Remove. Police ID is an identifier, not authentication evidence. |
+| `verifyPoliceId` | Sends only `pid` and treats a returned user as authenticated | `POST /api/v1/auth/passkey/login/begin`, then `/finish` | Owner links the ID to the existing OIG account. Login requires a registered Passkey and device verification. A roster match does not create an account link. |
 | browser `localStorage.oig_user` | Stores user, role, avatar, authorization flag | JWT-backed `/auth/me`; logout revocation | Do not trust persisted client role/identity. Prefer secure cookie for refresh/session material if introduced. |
 | `getPoliceRoster` | `query`, `empFilter`, `discFilter`; response grouped by generation | `GET /api/v1/members` | Return paginated flat items; frontend can group. Preserve search/filter semantics only after backend verification. |
 | roster display | `gen`, `policeId`, `fullName`, `penaltyCount`, `empStatus` | Member DTO | Map to explicit field names and stable `member_id`. |
@@ -162,3 +162,20 @@ Whether the missing Apps Script mitigates any of these problems is unknown. The 
 11. Where are evidence images stored, what retention/access rules apply, and may legacy Drive URLs be migrated?
 12. What are the required audit retention, visibility, and redaction policies?
 13. What frontend origin(s), token transport (Authorization header versus secure cookie), session duration, and logout-all requirements apply in production?
+
+### Configurable system permissions
+
+The Go policy supplies the defaults for Admin and Screener. The requested settings allow Owner to change operational grants by role. Guest remains suspended, Owner retains all grants, and the existing user-role hierarchy still applies. These are rules for the Go application. The legacy Apps Script source is unavailable for confirming any equivalent configuration.
+
+## Organisation badges, departments and units
+
+Added at the project owner's request; the legacy Apps Script source is unavailable, so none of this is confirmed against it.
+
+- The department list now has five defaults, shown in this order: นครบาล - Metropolitant, กองบินตำรวจ, กองบังคับการศึกษา - P.E.D, เชอร์รีฟ - Sheriff, สำนักงานสอบสวนกลาง - F.I.B. Departments already stored on members are appended alphabetically. The `-` placeholder is never listed as a department.
+- Units remain free text in storage. The add-member, edit-profile and roster-filter forms offer DOA, Detective, Paramedic, S.W.A.T and จเรตำรวจ. Other stored values, such as the imported `ผู้บัญชาการตำรวจ`, are kept as an extra option so saving never erases them.
+- `GET /api/v1/members?unitFilter=` ignores case, dots and spaces and matches each comma- or slash-separated entry, so `DOA` also finds the imported `D.O.A` and `D.O.A.`.
+- Emblems are embedded in `index.html` as 96px WebP images, so the frontend still needs no extra files. They are matched by department or unit name with the same dot-insensitive rule.
+- Assumption: a member has a single unit when added or edited through the forms. Imported multi-unit text (`A, B`) is still displayed as separate badges.
+- The rank, name-prefix, department, and unit lists are now stored in the `option_lists` collection and edited by the Owner in the settings tab (`PATCH /api/v1/options/:kind`). The built-in defaults are the lists the legacy forms offered plus the units and departments above. Each option may carry a small image (PNG/JPEG/WebP data URL, at most 32 KB, resized in the browser); it overrides the built-in emblems in selects and roster rows. Employment status stays fixed because the roster colours and filter depend on its three values.
+- Member writes do not validate against these lists, so legacy free-text values (for example `ผู้บัญชาการตำรวจ`) remain valid and are kept when a member is edited.
+- **Assumption (owner request):** a newly registered member's generation (รุ่น) is at most three digits and the Police ID is exactly six digits. Imported members keep their shorter legacy values and remain editable, so the rule applies to registration only.

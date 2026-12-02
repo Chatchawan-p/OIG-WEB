@@ -50,7 +50,7 @@ func validateAnnouncement(command AnnouncementCommand) (AnnouncementCommand, err
 }
 
 func (s *AdminService) ListAnnouncements(ctx context.Context, actor model.User, page repository.Page) ([]model.Announcement, int64, error) {
-	if !s.policy.Can(actor.Role, authz.ReadAnnouncements) {
+	if !s.policy.Allows(ctx, actor.Role, authz.ReadAnnouncements) {
 		return nil, 0, apperror.ErrForbidden
 	}
 	return s.announcements.ListAnnouncements(ctx, page)
@@ -59,7 +59,7 @@ func (s *AdminService) ListAnnouncements(ctx context.Context, actor model.User, 
 // CreateAnnouncement publishes an announcement. Author identity and role come from
 // the authenticated actor, never from the request.
 func (s *AdminService) CreateAnnouncement(ctx context.Context, actor model.User, command AnnouncementCommand) (model.Announcement, error) {
-	if !s.policy.Can(actor.Role, authz.WriteAnnouncements) {
+	if !s.policy.Allows(ctx, actor.Role, authz.WriteAnnouncements) {
 		return model.Announcement{}, apperror.ErrForbidden
 	}
 	command, err := validateAnnouncement(command)
@@ -86,7 +86,7 @@ func (s *AdminService) CreateAnnouncement(ctx context.Context, actor model.User,
 }
 
 func (s *AdminService) DeleteAnnouncement(ctx context.Context, actor model.User, announcementID string) error {
-	if !s.policy.Can(actor.Role, authz.WriteAnnouncements) {
+	if !s.policy.Allows(ctx, actor.Role, authz.WriteAnnouncements) {
 		return apperror.ErrForbidden
 	}
 	audit, err := newAudit(actor, "announcement.deleted", "announcement", announcementID, "ลบประกาศ (ID: "+announcementID+")", s.now())

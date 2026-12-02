@@ -62,7 +62,7 @@ func NewMemberService(repo memberStore, policy *authz.Policy, now Clock) *Member
 }
 
 func (s *MemberService) List(ctx context.Context, actor model.User, filter repository.MemberFilter) ([]model.PoliceMember, int64, error) {
-	if !s.policy.Can(actor.Role, authz.ReadMembers) {
+	if !s.policy.Allows(ctx, actor.Role, authz.ReadMembers) {
 		return nil, 0, apperror.ErrForbidden
 	}
 	if err := s.repo.RecalculateAllPenaltyCounts(ctx, s.now()); err != nil {
@@ -72,7 +72,7 @@ func (s *MemberService) List(ctx context.Context, actor model.User, filter repos
 }
 
 func (s *MemberService) Get(ctx context.Context, actor model.User, memberID string) (model.PoliceMember, []model.NameHistory, error) {
-	if !s.policy.Can(actor.Role, authz.ReadMembers) {
+	if !s.policy.Allows(ctx, actor.Role, authz.ReadMembers) {
 		return model.PoliceMember{}, nil, apperror.ErrForbidden
 	}
 	member, err := s.repo.FindMemberByID(ctx, memberID)
@@ -84,7 +84,7 @@ func (s *MemberService) Get(ctx context.Context, actor model.User, memberID stri
 }
 
 func (s *MemberService) GetByPoliceID(ctx context.Context, actor model.User, policeID string) (model.PoliceMember, error) {
-	if !s.policy.Can(actor.Role, authz.ReadMembers) {
+	if !s.policy.Allows(ctx, actor.Role, authz.ReadMembers) {
 		return model.PoliceMember{}, apperror.ErrForbidden
 	}
 	member, err := s.repo.FindMemberByPoliceID(ctx, strings.TrimSpace(policeID))
@@ -100,9 +100,9 @@ func (s *MemberService) GetByPoliceID(ctx context.Context, actor model.User, pol
 func validateMemberCommand(command MemberCommand) (MemberCommand, error) {
 	validation := &apperror.ValidationError{}
 	var err error
-	command.PoliceID, err = trimLimited(command.PoliceID, 64)
+	command.PoliceID, err = trimLimited(command.PoliceID, 6)
 	if err != nil || command.PoliceID == "" {
-		validation.Add("policeId", "is required and must not exceed 64 characters")
+		validation.Add("policeId", "is required and must not exceed 6 characters")
 	}
 	if command.Generation < 1 || command.Generation > 9999 {
 		validation.Add("generation", "must be between 1 and 9999")
@@ -132,11 +132,45 @@ func validateMemberCommand(command MemberCommand) (MemberCommand, error) {
 	return command, validation.OrNil()
 }
 
+// validateNewMemberCommand adds the rules for registering someone new: a generation of at most three digits
+// and a Police ID of exactly six digits. Older members keep whatever they were imported with, so editing is
+// held only to the general limits.
+func validateNewMemberCommand(command MemberCommand) (MemberCommand, error) {
+	command, err := validateMemberCommand(command)
+	validation := &apperror.ValidationError{}
+	var general *apperror.ValidationError
+	switch {
+	case errors.As(err, &general):
+		validation.Details = append(validation.Details, general.Details...)
+	case err != nil:
+		return command, err
+	}
+	if command.Generation > 999 {
+		validation.Add("generation", "must be at most 3 digits")
+	}
+	if command.PoliceID != "" && !isSixDigits(command.PoliceID) {
+		validation.Add("policeId", "must be exactly 6 digits")
+	}
+	return command, validation.OrNil()
+}
+
+func isSixDigits(value string) bool {
+	if len(value) != 6 {
+		return false
+	}
+	for _, r := range value {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *MemberService) Create(ctx context.Context, actor model.User, command MemberCommand) (model.PoliceMember, error) {
-	if !s.policy.Can(actor.Role, authz.WriteMembers) {
+	if !s.policy.Allows(ctx, actor.Role, authz.WriteMembers) {
 		return model.PoliceMember{}, apperror.ErrForbidden
 	}
-	command, err := validateMemberCommand(command)
+	command, err := validateNewMemberCommand(command)
 	if err != nil {
 		return model.PoliceMember{}, err
 	}
@@ -156,19 +190,22 @@ func (s *MemberService) Create(ctx context.Context, actor model.User, command Me
 	return member, nil
 }
 
+// MaxBulkMembers is how many members one registration request may add.
+const MaxBulkMembers = 10
+
 func (s *MemberService) BulkCreate(ctx context.Context, actor model.User, commands []MemberCommand) ([]model.PoliceMember, error) {
-	if !s.policy.Can(actor.Role, authz.WriteMembers) {
+	if !s.policy.Allows(ctx, actor.Role, authz.WriteMembers) {
 		return nil, apperror.ErrForbidden
 	}
-	if len(commands) == 0 || len(commands) > 100 {
-		return nil, &apperror.ValidationError{Details: []apperror.FieldError{{Field: "members", Message: "must contain between 1 and 100 members"}}}
+	if len(commands) == 0 || len(commands) > MaxBulkMembers {
+		return nil, &apperror.ValidationError{Details: []apperror.FieldError{{Field: "members", Message: fmt.Sprintf("must contain between 1 and %d members", MaxBulkMembers)}}}
 	}
 	seen := make(map[string]struct{}, len(commands))
 	members := make([]model.PoliceMember, 0, len(commands))
 	audits := make([]model.AuditLog, 0, len(commands))
 	now := s.now()
 	for i, raw := range commands {
-		command, err := validateMemberCommand(raw)
+		command, err := validateNewMemberCommand(raw)
 		if err != nil {
 			var validation *apperror.ValidationError
 			if errors.As(err, &validation) {
@@ -201,7 +238,7 @@ func (s *MemberService) BulkCreate(ctx context.Context, actor model.User, comman
 }
 
 func (s *MemberService) Update(ctx context.Context, actor model.User, memberID string, patch MemberPatch) (model.PoliceMember, error) {
-	if !s.policy.Can(actor.Role, authz.WriteMembers) {
+	if !s.policy.Allows(ctx, actor.Role, authz.WriteMembers) {
 		return model.PoliceMember{}, apperror.ErrForbidden
 	}
 	member, err := s.repo.FindMemberByID(ctx, memberID)
@@ -209,6 +246,7 @@ func (s *MemberService) Update(ctx context.Context, actor model.User, memberID s
 		return model.PoliceMember{}, err
 	}
 	oldPoliceID := member.PoliceID
+	before := member
 	if patch.PoliceID != nil {
 		member.PoliceID = *patch.PoliceID
 	}
@@ -236,6 +274,10 @@ func (s *MemberService) Update(ctx context.Context, actor model.User, memberID s
 		return model.PoliceMember{}, err
 	}
 	member.PoliceID, member.Generation, member.Rank, member.MedicalPrefix, member.FullName, member.Department, member.Unit = validated.PoliceID, validated.Generation, validated.Rank, validated.MedicalPrefix, validated.FullName, validated.Department, validated.Unit
+	// Saving the same values again is not a change: no write, no audit entry.
+	if member == before {
+		return member, nil
+	}
 	now := s.now()
 	member.UpdatedAt = now
 	var history *model.NameHistory
@@ -264,7 +306,7 @@ func (s *MemberService) Update(ctx context.Context, actor model.User, memberID s
 }
 
 func (s *MemberService) UpdateStatus(ctx context.Context, actor model.User, memberID, status string) (model.PoliceMember, error) {
-	if !s.policy.Can(actor.Role, authz.WriteMembers) {
+	if !s.policy.Allows(ctx, actor.Role, authz.WriteMembers) {
 		return model.PoliceMember{}, apperror.ErrForbidden
 	}
 	status = strings.TrimSpace(status)
@@ -284,7 +326,7 @@ func (s *MemberService) UpdateStatus(ctx context.Context, actor model.User, memb
 }
 
 func (s *MemberService) Delete(ctx context.Context, actor model.User, memberID string) error {
-	if !s.policy.Can(actor.Role, authz.DeleteMembers) {
+	if !s.policy.Allows(ctx, actor.Role, authz.DeleteMembers) {
 		return apperror.ErrForbidden
 	}
 	current, err := s.repo.FindMemberByID(ctx, memberID)

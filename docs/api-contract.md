@@ -1,6 +1,6 @@
 # REST API Contract
 
-These routes are implemented. All business endpoints require a JWT Bearer token or the secure HTTP-only JWT cookie issued by the OAuth callback. Authorization is enforced by route middleware and service policy.
+These routes are implemented. Business endpoints require a JWT Bearer token or the HTTP-only JWT cookie issued by Discord, password, or Passkey login. Authorization is enforced by route middleware and service policy.
 
 ## Response envelope
 
@@ -28,6 +28,10 @@ Use 400 for malformed/invalid input, 401 for missing or invalid authentication, 
 | Auth | GET | `/api/v1/auth/discord/callback` | Implemented |
 | Auth | GET | `/api/v1/auth/me` | Implemented |
 | Auth | POST | `/api/v1/auth/logout` | Implemented |
+| Auth | POST | `/api/v1/auth/password/login` | Implemented |
+| Auth | PATCH | `/api/v1/auth/password` | Implemented (authenticated account with a linked ID) |
+| Auth | POST | `/api/v1/auth/passkey/register/begin` and `/finish` | Implemented (authenticated account with a linked ID) |
+| Auth | POST | `/api/v1/auth/passkey/login/begin` and `/finish` | Implemented |
 | Members | GET | `/api/v1/members` | Implemented |
 | Members | GET | `/api/v1/members/:id` | Implemented |
 | Members | GET | `/api/v1/members/by-police-id/:policeId/summary` | Implemented |
@@ -43,27 +47,51 @@ Use 400 for malformed/invalid input, 401 for missing or invalid authentication, 
 | Evidence | GET | `/api/v1/evidence/:id` | Implemented |
 | Penalty types | GET | `/api/v1/penalty-types` | Implemented |
 | Penalty types | POST | `/api/v1/penalty-types` | Implemented |
-| Penalty types | PATCH | `/api/v1/penalty-types/:id` | Implemented (Owner/Admin) |
+| Penalty types | PATCH | `/api/v1/penalty-types/:id` | Implemented (requires `penalty_types:write`) |
 | Penalty types | DELETE | `/api/v1/penalty-types/:id` | Implemented |
 | Catalog | GET | `/api/v1/penalty-rules` | Implemented |
 | Catalog | POST | `/api/v1/penalty-rules` | Implemented |
 | Catalog | PATCH | `/api/v1/penalty-rules/:id` | Implemented |
 | Catalog | DELETE | `/api/v1/penalty-rules/:id` | Implemented |
 | Users | GET | `/api/v1/users` | Implemented |
-| Users | POST | `/api/v1/users` | Implemented (Owner/Screener) |
+| Users | POST | `/api/v1/users` | Create an account (Owner/Admin). Only Owner can include `policeId`. |
 | Users | PATCH | `/api/v1/users/:id/role` | Implemented |
+| Users | PATCH | `/api/v1/users/:id/name` | Change an account's display name (Owner) |
+| Users | PATCH | `/api/v1/users/:id/police-id` | Implemented (Owner) |
+| Form options | GET | `/api/v1/options` | Rank, name prefix, department, and unit lists (anyone with `metadata:read`) |
+| Form options | PATCH | `/api/v1/options/:kind` | Replace one list: `rank`, `medicalPrefix`, `department`, or `unit` (Owner) |
+| Role permissions | GET | `/api/v1/role-permissions` | List current grants for Admin, Screener, and Guest (Owner/Admin) |
+| Role permissions | PATCH | `/api/v1/role-permissions/:role` | Update editable grants for Admin or Screener (Owner) |
 | Audit | GET | `/api/v1/audit-logs` | Implemented |
 | Announcements | GET | `/api/v1/announcements` | Implemented |
-| Announcements | POST | `/api/v1/announcements` | Implemented (Owner) |
-| Announcements | DELETE | `/api/v1/announcements/:id` | Implemented (Owner) |
+| Announcements | POST | `/api/v1/announcements` | Implemented (requires `announcements:write`) |
+| Announcements | DELETE | `/api/v1/announcements/:id` | Implemented (requires `announcements:write`) |
 | Metadata | GET | `/api/v1/metadata/departments` | Implemented |
+
+## Role permissions
+
+`GET /api/v1/auth/me` returns the signed-in user's effective `permissions` as objects with `id` and `label`. `GET /api/v1/role-permissions` returns an array of roles with a `revision` and a permission list. Each entry adds `enabled` and `editable` to its ID and label. Revision zero represents the original defaults. `PATCH /api/v1/role-permissions/:role` takes the current `revision` plus either the full enabled set (`permissions`) or only the changes (`grant` and `revoke`, lists of permission IDs); the two forms cannot be mixed and the frontend always sends the partial form. A stale revision returns `409`.
+
+To update a role, send its current `revision` and the complete list of enabled **editable** permission IDs, for example `{"revision":0,"permissions":["members:read","penalties:read"]}`. An empty array disables all editable grants. A stale revision returns `409`. Actual changes are recorded in the audit log and apply to the role on the next API request, including existing sessions.
+
+Owner has fixed grants. Every grant of Admin, Screener, and Guest is editable; Guest starts with none. Granting `users:roles:write` never bypasses the fixed role hierarchy (Owner assigns Admin/Screener/Guest; Admin assigns only Admin/Guest to non-Screener accounts; Screener assigns nobody). Only Owner can modify permission settings, rename an account or link its Police ID.
+
+## Member registration rules
+
+`POST /api/v1/members` and `POST /api/v1/members/bulk` (at most 10 members per request) require `generation` to be 1-999 (at most three digits) and `policeId` to be exactly six digits. Members imported earlier keep their shorter Police IDs and generations: `PATCH /api/v1/members/:id` accepts a generation up to 9999 and a Police ID of up to six characters, and the frontend only sends the fields that changed.
+
+## Form option lists
+
+`GET /api/v1/options` returns four lists, each with `kind`, `label`, `revision`, `items` (ordered objects `{"name": "...", "image": "data:image/webp;base64,..."}`; `image` is optional), and the built-in `defaults` (plain names). A list that was never saved is at revision zero and returns the defaults. `PATCH /api/v1/options/:kind` is Owner-only and takes the current `revision` plus either the complete list (`"items": [{"name": "..."}, ...]`) or only what changed: `remove` (names), `update` (`{"name", "newName"?, "image"?}`; omitted fields are kept and an empty `image` removes it), `add` (appended) and `order` (the complete final order, only when it moved). The two forms cannot be mixed; the frontend always sends the partial form. Names are trimmed, must be unique ignoring case, and may not be `-`, `ไม่ระบุ` or `ไม่มี` (the forms add those themselves). A stale revision returns `409`. An image must be a PNG, JPEG or WebP data URL of at most 32 KB (SVG is refused); the frontend resizes uploads to 96 px automatically and shows the image next to the option in selects and roster rows. Each change writes an `options.changed` audit entry. The department list also feeds `GET /api/v1/metadata/departments`, which appends any other department members already carry.
+
+Members keep the value they were saved with: the lists only drive the choices offered, and the member API does not reject a rank, prefix, department, or unit that is missing from them.
 
 ## Query conventions
 
-`GET /api/v1/members` accepts the frontend-compatible names `query`, `empFilter`, `discFilter`, `deptFilter`, `genRangeFilter`, `page`, and `limit`. `discFilter=3` means three or more active penalties. `genRangeFilter` accepts one generation, an inclusive `min-max`, or an open-ended `min+` (for example `101+`). Defaults are page 1 and limit 100; maximum limit is 500. Results sort deterministically by generation, Police ID, and stable member ID.
+`GET /api/v1/members` accepts the frontend-compatible names `query`, `empFilter`, `discFilter`, `deptFilter`, `unitFilter` (ignores case, dots, and spaces, so `DOA` matches `D.O.A`), `genRangeFilter`, `page`, and `limit`. `discFilter=3` means three or more active penalties. `genRangeFilter` accepts one generation, an inclusive `min-max`, or an open-ended `min+` (for example `101+`). Defaults are page 1 and limit 100; maximum limit is 500. Results sort deterministically by generation, Police ID, and stable member ID.
 
 Collection endpoints return `data.items` and `data.pagination`. IDs in URL paths are stable public resource IDs, never MongoDB ObjectIDs, Police IDs, or sheet row positions unless a route explicitly documents otherwise.
 
-Each penalty type carries a `behavior` (`requiresFine`, `hasDuration`, `countsAsYellowCard`, `seriousWarning`, `suspendsMember`) configured in system settings; it drives the penalty form and the rules below, not the type name. Types created before this existed infer the same behavior from legacy name markers until an administrator saves a configuration. A penalty stores a snapshot of the flags it was created with, so changing a type later never rewrites history. Member `penaltyCount` is the number of active penalties flagged as yellow cards; `totalPenalties` counts every unpardoned penalty including expired ones. Pardoning a penalty and deleting a member are limited to Owner/Admin. `employmentStatus` is one of `รับราชการ`, `พักราชการ`, `ปลดราชการ`.
+Each penalty type carries a `behavior` (`requiresFine`, `hasDuration`, `countsAsYellowCard`, `seriousWarning`, `suspendsMember`) configured in system settings; it drives the penalty form and the rules below, not the type name. Types created before this existed infer the same behavior from legacy name markers until an administrator saves a configuration. A penalty stores a snapshot of the flags it was created with, so changing a type later never rewrites history. Member `penaltyCount` is the number of active penalties flagged as yellow cards; `totalPenalties` counts every unpardoned penalty including expired ones. Pardoning a penalty requires `penalties:pardon`. Deleting a member requires `members:delete`. Both default to Owner and Admin. `employmentStatus` is one of `รับราชการ`, `พักราชการ`, `ปลดราชการ`.
 
 Penalty creation is `multipart/form-data`. Evidence accepts JPEG, PNG, or WebP up to `EVIDENCE_MAX_BYTES`. Date-range end dates are interpreted as inclusive Bangkok dates and stored as the exclusive next-midnight UTC boundary. This boundary remains an explicit assumption until the missing Apps Script is supplied.
