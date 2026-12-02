@@ -769,12 +769,12 @@
                         <div>
                             <label for="password-settings-new" class="block text-sm font-bold text-navy mb-1">รหัสผ่านใหม่</label>
                             <div class="password-field relative">
-                                <input type="password" id="password-settings-new" autocomplete="new-password" autocapitalize="none" spellcheck="false" required aria-describedby="password-settings-hint" class="w-full pl-3 pr-12 py-2 rounded-lg border border-slate-300 text-sm">
+                                <input type="password" id="password-settings-new" autocomplete="new-password" autocapitalize="none" spellcheck="false" required aria-describedby="password-settings-hint" oninput="updatePasswordCounter()" class="w-full pl-3 pr-12 py-2 rounded-lg border border-slate-300 text-sm">
                                 <button type="button" class="password-visibility" aria-label="แสดงรหัสผ่านใหม่" aria-controls="password-settings-new" aria-pressed="false" onclick="togglePasswordVisibility(this)">
                                     <i class="fa-solid fa-eye" aria-hidden="true"></i>
                                 </button>
                             </div>
-                            <p id="password-settings-hint" class="mt-1 text-xs text-slate-600">ใช้ 15–128 อักขระ</p>
+                            <p id="password-settings-hint" class="mt-1 text-sm font-bold text-slate-600" aria-live="polite">ต้องมี 15–128 อักขระ</p>
                         </div>
                         <div>
                             <label for="password-settings-confirm" class="block text-sm font-bold text-navy mb-1">ยืนยันรหัสผ่านใหม่</label>
@@ -1489,11 +1489,33 @@
         const action = document.getElementById('toggle-password-settings');
         const status = document.getElementById('password-status');
         const minimum = user.passwordMinLength ?? 15;
-        document.getElementById('password-settings-hint').innerText = `ใช้ ${minimum}–128 อักขระ`;
+        updatePasswordCounter();
         action.classList.toggle('hidden', !user.policeId || user.role === 'Guest');
         action.innerText = user.hasPassword ? 'เปลี่ยนรหัสผ่าน' : 'ตั้งรหัสผ่าน';
         status.innerText = user.policeId ? `Police ID ${user.policeId} · ${user.hasPassword ? 'ตั้งรหัสผ่านแล้ว' : 'ยังไม่ได้ตั้งรหัสผ่าน'}`
             : 'ให้ Owner ผูก Police ID กับบัญชีนี้ก่อนตั้งรหัสผ่าน';
+    }
+
+    function updatePasswordCounter() {
+        const hint = document.getElementById('password-settings-hint');
+        const input = document.getElementById('password-settings-new');
+        if (!hint || !input) return;
+        const minimum = currentUser?.passwordMinLength ?? 15;
+        const count = Array.from(input.value).length;
+        const base = `ต้องมี ${minimum}–128 อักขระ`;
+        let text = base, tone = 'text-slate-600';
+        if (count > 0 && count < minimum) {
+            text = `${base} · ตอนนี้ ${count} ตัว (ขาดอีก ${minimum - count} ตัว)`;
+            tone = 'text-rose-700';
+        } else if (count > 128) {
+            text = `${base} · ตอนนี้ ${count} ตัว (เกิน ${count - 128} ตัว)`;
+            tone = 'text-rose-700';
+        } else if (count >= minimum) {
+            text = `${base} · ${count} ตัว ✓ ความยาวใช้ได้`;
+            tone = 'text-emerald-700';
+        }
+        hint.textContent = text;
+        hint.className = `mt-1 text-sm font-bold ${tone}`;
     }
 
     function showPasswordForm() {
@@ -1511,6 +1533,7 @@
         const form = document.getElementById('password-settings-form');
         maskPasswordFields(form);
         form.reset();
+        updatePasswordCounter();
         form.classList.add('hidden');
         document.getElementById('toggle-password-settings').setAttribute('aria-expanded', 'false');
         document.getElementById('password-settings-error').classList.add('hidden');
@@ -1533,7 +1556,7 @@
         const characters = Array.from(password).length;
         const minimum = currentUser?.passwordMinLength ?? 15;
         if (characters < minimum || characters > 128 || !password.trim()) {
-            showError(`กรุณาตั้งรหัสผ่าน ${minimum}–128 อักขระ`);
+            showError(`รหัสผ่านต้องมี ${minimum}–128 อักขระ (ตอนนี้ ${characters} ตัว)`);
             return;
         }
         if (password !== document.getElementById('password-settings-confirm').value) {
