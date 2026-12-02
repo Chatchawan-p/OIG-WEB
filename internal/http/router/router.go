@@ -62,6 +62,10 @@ func New(cfg config.Config, log *slog.Logger, checker handler.HealthChecker, dep
 		c.JSON(http.StatusOK, gin.H{"status": "ok", "app": "OIG Police Management API"})
 	})
 
+	// The user manual is static, contains no data, and is built by scripts/build-manual.mjs.
+	engine.GET("/manual", serveStaticFile("manual/index.html"))
+	engine.GET("/manual/OIG-user-manual.pdf", serveStaticFile("manual/OIG-user-manual.pdf"))
+
 	engine.NoRoute(func(c *gin.Context) {
 		response.Failure(c, http.StatusNotFound, "route not found", "NOT_FOUND", nil)
 	})
@@ -139,4 +143,15 @@ func registerAPI(engine *gin.Engine, cfg config.Config, dependencies Dependencie
 	protected.POST("/announcements", appmiddleware.Require(dependencies.Policy, authz.WriteAnnouncements), adminHandler.CreateAnnouncement)
 	protected.DELETE("/announcements/:id", appmiddleware.Require(dependencies.Policy, authz.WriteAnnouncements), adminHandler.DeleteAnnouncement)
 	protected.GET("/metadata/departments", appmiddleware.Require(dependencies.Policy, authz.ReadMetadata), adminHandler.Departments)
+}
+
+// serveStaticFile serves one fixed file relative to the working directory, or 404 when it is absent.
+func serveStaticFile(path string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if _, err := os.Stat(path); err != nil {
+			response.Failure(c, http.StatusNotFound, "route not found", "NOT_FOUND", nil)
+			return
+		}
+		c.File(path)
+	}
 }

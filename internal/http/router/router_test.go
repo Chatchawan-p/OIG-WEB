@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -47,5 +49,40 @@ func TestRoutes(t *testing.T) {
 				t.Fatalf("status = %d, want %d; body = %s", recorder.Code, tt.want, recorder.Body.String())
 			}
 		})
+	}
+}
+
+func TestUserManualRoutes(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	serve := func(path string) *httptest.ResponseRecorder {
+		recorder := httptest.NewRecorder()
+		New(testConfig(false), log, checkerStub{}).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+		return recorder
+	}
+
+	// Without the built files the routes are plain 404s.
+	t.Chdir(t.TempDir())
+	if got := serve("/manual").Code; got != http.StatusNotFound {
+		t.Fatalf("missing manual returned %d", got)
+	}
+
+	if err := os.MkdirAll("manual", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("manual/index.html", []byte("<h1>manual</h1>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("manual/OIG-user-manual.pdf", []byte("%PDF-1.4"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if recorder := serve("/manual"); recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "manual") {
+		t.Fatalf("manual page = %d %s", recorder.Code, recorder.Body.String())
+	}
+	if recorder := serve("/manual/OIG-user-manual.pdf"); recorder.Code != http.StatusOK || recorder.Header().Get("Content-Type") != "application/pdf" {
+		t.Fatalf("manual pdf = %d %s", recorder.Code, recorder.Header().Get("Content-Type"))
+	}
+	if got := serve("/manual/other.txt").Code; got != http.StatusNotFound {
+		t.Fatalf("only the two fixed files may be served, got %d", got)
 	}
 }

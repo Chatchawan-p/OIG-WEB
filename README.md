@@ -92,6 +92,7 @@ make verify    # test, vet, and build
 
 ## Documentation
 
+- [User manual (Thai)](docs/user-manual.md)
 - [Architecture](docs/architecture.md)
 - [Proposed API contract](docs/api-contract.md)
 - [Legacy feature and migration mapping](docs/legacy-migration.md)

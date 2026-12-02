@@ -217,6 +217,7 @@
                 <button data-tab-access="rulebook" onclick="switchTab('rulebook')" id="nav-rulebook" class="px-3 py-2 rounded-md text-sm font-medium focus:outline-none text-gray-300 hover:text-gold transition">บทลงโทษ</button>
                 <button data-tab-access="penalty" onclick="switchTab('penalty')" id="nav-penalty" class="px-3 py-2 rounded-md text-sm font-medium focus:outline-none text-gray-300 hover:text-gold transition">พิจารณาโทษ</button>
                 <button onclick="switchTab('roles')" id="nav-roles" class="px-3 py-2 rounded-md text-sm font-medium focus:outline-none text-gray-300 hover:text-gold transition">ตั้งค่าระบบ</button>
+                <a href="/manual" target="_blank" rel="noopener" id="nav-manual" class="px-3 py-2 rounded-md text-sm font-medium focus:outline-none text-gray-300 hover:text-gold transition" title="เปิดคู่มือการใช้งานในแท็บใหม่"><i class="fa-solid fa-circle-question mr-1" aria-hidden="true"></i>คู่มือ</a>
                 
                 <div class="flex items-center space-x-3 bg-navy-light px-4 py-1.5 rounded-full border border-gold/40 ml-4 shadow-sm">
                     <img id="nav-user-avatar" src="https://placehold.co/100x100?text=User" class="h-8 w-8 rounded-full border border-gold object-cover" onerror="this.src='https://placehold.co/100x100?text=User'">
@@ -256,6 +257,7 @@
             <button type="button" data-mnav="rulebook" data-tab-access="rulebook" onclick="mobileNavGo('rulebook')" class="mnav-item"><i class="fa-solid fa-book"></i> บทลงโทษ</button>
             <button type="button" data-mnav="penalty" data-tab-access="penalty" onclick="mobileNavGo('penalty')" class="mnav-item"><i class="fa-solid fa-gavel"></i> พิจารณาโทษ</button>
             <button type="button" data-mnav="roles" onclick="mobileNavGo('roles')" class="mnav-item"><i class="fa-solid fa-gear"></i> ตั้งค่าระบบ</button>
+            <a href="/manual" target="_blank" rel="noopener" class="mnav-item"><i class="fa-solid fa-circle-question"></i> คู่มือการใช้งาน</a>
         </div>
     </div>
 </nav>
@@ -319,7 +321,8 @@
 
                     <button type="button" id="login-passkey" onclick="loginWithPasskey(event)" class="block mx-auto text-sm font-bold text-navy underline disabled:opacity-60">เข้าสู่ระบบด้วย Passkey</button>
 
-                    <p class="text-[11px] text-slate-400 text-center mt-6">* ระบบนี้สงวนสิทธิ์เฉพาะผู้ดูแลในสารบบฐานข้อมูลเท่านั้น</p>
+                    <p class="text-center mt-4"><a href="/manual" target="_blank" rel="noopener" class="text-xs font-bold text-navy underline"><i class="fa-solid fa-circle-question mr-1" aria-hidden="true"></i>คู่มือการใช้งานระบบ</a></p>
+                    <p class="text-[11px] text-slate-400 text-center mt-3">* ระบบนี้สงวนสิทธิ์เฉพาะผู้ดูแลในสารบบฐานข้อมูลเท่านั้น</p>
                 </div>
             </div>
         </div>
