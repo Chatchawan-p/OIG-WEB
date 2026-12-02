@@ -105,12 +105,12 @@
         .user-role-chip[data-role="Admin"] { background: #dbeafe; color: #1e40af; border-color: #bfdbfe; }
         .user-role-chip[data-role="Screener"] { background: #ccfbf1; color: #0f766e; border-color: #99f6e4; }
         .user-role-chip[data-role="Guest"] { background: #f1f5f9; color: #475569; border-color: #e2e8f0; }
-        button.user-role-chip, button.user-pid-chip { cursor: pointer; transition: box-shadow .15s, filter .15s; }
+        button.user-role-chip, button.user-pid-chip { min-height: 2.25rem; cursor: pointer; transition: box-shadow .15s, filter .15s; }
         button.user-role-chip:hover, button.user-pid-chip:hover { box-shadow: 0 0 0 2px rgba(11,30,54,.18); filter: brightness(.97); }
         button.user-role-chip:focus-visible, button.user-pid-chip:focus-visible { outline: 2px solid #0b1e36; outline-offset: 2px; }
         .user-pid-chip { min-width: 4.5rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #e0f2fe; color: #075985; border-color: #bae6fd; }
         .user-pid-chip.unbound { font-family: inherit; background: #fffbeb; color: #b45309; border-color: #fde68a; border-style: dashed; }
-        .user-edit-chip { display: inline-block; border-radius: .4rem; padding: .1rem .4rem; margin: -.1rem -.4rem; text-align: left; cursor: pointer; transition: background-color .15s, box-shadow .15s; }
+        .user-edit-chip { display: inline-block; border-radius: .4rem; padding: .5rem .5rem; margin: -.5rem -.5rem; text-align: left; cursor: pointer; transition: background-color .15s, box-shadow .15s; }
         .user-edit-chip:hover { background: #e2e8f0; box-shadow: 0 0 0 1px #cbd5e1; }
         .user-edit-chip:focus-visible { outline: 2px solid #0b1e36; outline-offset: 2px; }
         .user-settings-dialog { border-radius: 1rem; }
@@ -125,6 +125,27 @@
         .user-settings-dialog .user-settings-confirm:focus-visible,
         .user-settings-dialog .user-settings-cancel:focus-visible { outline: 2px solid #0b1e36; outline-offset: 2px; }
         /* mobile navigation */
+        /* Settings: jump bar + users table that turns into cards on narrow screens */
+        .settings-nav { position: sticky; top: var(--nav-h, 5rem); z-index: 30; display: flex; gap: .5rem; overflow-x: auto; padding: .6rem .25rem; margin: 0 -.25rem; background: rgba(248,250,252,.92); backdrop-filter: blur(6px); border-bottom: 1px solid #e2e8f0; scrollbar-width: none; }
+        .settings-nav::-webkit-scrollbar { display: none; }
+        .settings-nav button { flex: none; padding: .45rem .95rem; border-radius: 9999px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: .8125rem; font-weight: 700; white-space: nowrap; transition: background .15s, color .15s, border-color .15s; }
+        .settings-nav button:hover { border-color: #D4AF37; color: #0B1E36; }
+        .settings-nav button.is-active { background: #0B1E36; color: #D4AF37; border-color: #0B1E36; }
+        .settings-nav button.hidden { display: none; }
+        .settings-section { scroll-margin-top: calc(var(--nav-h, 5rem) + 4.5rem); }
+        @media (max-width: 767px) {
+            .users-table thead { display: none; }
+            .users-table, .users-table tbody { display: block; }
+            .users-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem .75rem; padding: .85rem .9rem; }
+            .users-table td { display: block; padding: 0 !important; min-width: 0; white-space: normal !important; }
+            .users-table td::before { content: attr(data-label); display: block; font-family: 'Prompt', sans-serif; margin-bottom: .2rem; font-size: .75rem; font-weight: 700; color: #64748b; }
+            .users-table td[data-label="Discord ID"] { grid-column: 1 / -1; }
+            .users-table td[data-label="ชื่อบัญชี"] { grid-column: 1 / -1; font-size: 1rem; }
+        }
+        .evidence-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .25rem; padding: 1.25rem 1rem; border: 2px dashed #cbd5e1; border-radius: .9rem; background: #f8fafc; color: #475569; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+        .evidence-drop:hover, .evidence-drop.is-over, .evidence-drop:focus-within { border-color: #D4AF37; background: #fffbeb; }
+        .evidence-drop i { font-size: 1.6rem; color: #D4AF37; }
+        .evidence-drop .evidence-name { max-width: 100%; margin-top: .25rem; padding: .15rem .7rem; border-radius: 9999px; background: #e0f2fe; color: #075985; font-size: .8125rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .mnav-item { display: flex; align-items: center; gap: .75rem; width: 100%; text-align: left; padding: .8rem 1rem; border-radius: .75rem; color: #cbd5e1; font-weight: 600; font-size: .95rem; transition: background .15s, color .15s; }
         .mnav-item i { width: 1.25rem; text-align: center; color: #94a3b8; }
         .mnav-item:hover { background: rgba(255,255,255,.05); color: #D4AF37; }
@@ -322,7 +343,7 @@
                     <button type="button" id="login-passkey" onclick="loginWithPasskey(event)" class="block mx-auto text-sm font-bold text-navy underline disabled:opacity-60">เข้าสู่ระบบด้วย Passkey</button>
 
                     <p class="text-center mt-4"><a href="/manual" target="_blank" rel="noopener" class="text-xs font-bold text-navy underline"><i class="fa-solid fa-circle-question mr-1" aria-hidden="true"></i>คู่มือการใช้งานระบบ</a></p>
-                    <p class="text-[11px] text-slate-400 text-center mt-3">* ระบบนี้สงวนสิทธิ์เฉพาะผู้ดูแลในสารบบฐานข้อมูลเท่านั้น</p>
+                    <p class="text-xs text-slate-400 text-center mt-3">* ระบบนี้สงวนสิทธิ์เฉพาะผู้ดูแลในสารบบฐานข้อมูลเท่านั้น</p>
                 </div>
             </div>
         </div>
@@ -425,7 +446,7 @@
 
                 <div class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4">
                     <div class="sm:col-span-2 lg:col-span-6">
-                        <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">ค้นหาคีย์เวิร์ด</label>
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1.5">ค้นหาคีย์เวิร์ด</label>
                         <div class="relative">
                             <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none"></i>
                             <input type="text" id="rosterSearchInput" autocomplete="off" oninput="debounceRosterSearch()" onkeyup="if(event.key === 'Enter') { clearTimeout(rosterSearchTimer); searchRoster(); }" class="filter-field pl-10 pr-9 py-2.5" placeholder="พิมพ์ชื่อ, ชื่อเดิม หรือรหัส...">
@@ -434,7 +455,7 @@
                     </div>
 
                     <div class="lg:col-span-3">
-                        <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">ช่วงรุ่น</label>
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1.5">ช่วงรุ่น</label>
                         <div class="relative">
                             <i class="fa-solid fa-layer-group absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
                             <select id="filterGenRange" onchange="searchRoster()" class="filter-field appearance-none pl-10 pr-9 py-2.5 cursor-pointer">
@@ -447,7 +468,7 @@
                     </div>
 
                     <div class="lg:col-span-3">
-                        <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">สถานะปฏิบัติงาน</label>
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1.5">สถานะปฏิบัติงาน</label>
                         <div class="relative">
                             <i class="fa-solid fa-user-clock absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
                             <select id="filterEmployment" onchange="searchRoster()" class="filter-field appearance-none pl-10 pr-9 py-2.5 cursor-pointer">
@@ -460,7 +481,7 @@
                     </div>
 
                     <div class="lg:col-span-4">
-                        <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">สังกัด</label>
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1.5">สังกัด</label>
                         <div class="relative">
                             <i class="fa-solid fa-building absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
                             <select id="filterDepartment" data-badges onchange="searchRoster()" class="filter-field appearance-none pl-10 pr-9 py-2.5 cursor-pointer">
@@ -470,7 +491,7 @@
                     </div>
 
                     <div class="lg:col-span-4">
-                        <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">หน่วย</label>
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1.5">หน่วย</label>
                         <div class="relative">
                             <i class="fa-solid fa-shield-halved absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
                             <select id="filterUnit" data-badges onchange="searchRoster()" class="filter-field appearance-none pl-10 pr-9 py-2.5 cursor-pointer">
@@ -486,7 +507,7 @@
 
 
                     <div class="lg:col-span-4">
-                        <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">สถานะวินัย</label>
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1.5">สถานะวินัย</label>
                         <div class="relative">
                             <i class="fa-solid fa-triangle-exclamation absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
                             <select id="filterDiscipline" onchange="searchRoster()" class="filter-field appearance-none pl-10 pr-9 py-2.5 cursor-pointer">
@@ -501,7 +522,7 @@
                 </div>
 
                 <div id="activeFilterChips" class="hidden px-5 pb-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-                    <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wide">กำลังกรอง:</span>
+                    <span class="text-xs font-bold text-slate-400 uppercase tracking-wide">กำลังกรอง:</span>
                 </div>
             </div>
 
@@ -524,12 +545,12 @@
                 <div class="px-4 sm:px-5 py-4 border-b border-slate-200 bg-slate-50/70 flex flex-col lg:flex-row lg:items-center gap-3">
                     <div class="relative flex-1 lg:max-w-md">
                         <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none"></i>
-                        <input type="text" id="rulebookSearch" autocomplete="off" oninput="renderRulebook(globalRuleData)" class="filter-field pl-10 pr-9 py-2.5" placeholder="ค้นหาความผิด ข้อกฎหมาย หรือรายละเอียด...">
+                        <input type="text" id="rulebookSearch" aria-label="ค้นหาบทลงโทษ" autocomplete="off" oninput="renderRulebook(globalRuleData)" class="filter-field pl-10 pr-9 py-2.5" placeholder="ค้นหาความผิด ข้อกฎหมาย หรือรายละเอียด...">
                         <button id="rulebookSearchClear" type="button" onclick="document.getElementById('rulebookSearch').value=''; renderRulebook(globalRuleData)" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500 transition" title="ล้างคำค้น"><i class="fa-solid fa-circle-xmark"></i></button>
                     </div>
                     <div class="lg:w-64 relative">
                         <i class="fa-solid fa-folder-open absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
-                        <select id="rulebookCategory" onchange="renderRulebook(globalRuleData)" class="filter-field pl-10 py-2.5">
+                        <select id="rulebookCategory" aria-label="กรองตามหมวดหมู่" onchange="renderRulebook(globalRuleData)" class="filter-field pl-10 py-2.5">
                             <option value="">ทุกหมวดหมู่</option>
                         </select>
                     </div>
@@ -583,7 +604,7 @@
                                     <span class="member-index w-7 h-7 shrink-0 rounded-full bg-navy text-gold text-xs font-extrabold flex items-center justify-center">1</span>
                                     <div class="min-w-0">
                                         <div class="font-bold text-navy text-sm">เจ้าหน้าที่คนที่ <span class="member-index-label">1</span></div>
-                                        <div class="member-preview text-[11px] text-slate-400 truncate">ชื่อที่จะแสดง: -</div>
+                                        <div class="member-preview text-xs text-slate-400 truncate">ชื่อที่จะแสดง: -</div>
                                     </div>
                                 </div>
                                 <button type="button" onclick="removeMemberRow(this)" class="remove-btn hidden shrink-0 text-xs font-bold text-rose-600 hover:bg-rose-50 px-3 py-1.5 rounded-lg transition"><i class="fa-solid fa-trash-can mr-1.5"></i> ลบรายการนี้</button>
@@ -700,12 +721,18 @@
                     
                     <div class="order-4 lg:order-none border-t border-slate-200 pt-6">
                         <label class="block font-bold text-sm mb-2 text-navy">รูปภาพหลักฐาน * <span class="text-xs font-normal text-slate-400">(เลือกไฟล์ หรือกด Ctrl+V เพื่อวางภาพ)</span></label>
-                        <input type="file" id="pen_file" accept="image/jpeg,image/png,image/webp" required onchange="renderEvidencePreview()" class="w-full text-sm border border-slate-300 shadow-sm p-2 rounded-xl bg-white focus:outline-none">
-                        <p class="text-[11px] text-slate-400 mt-1"><i class="fa-solid fa-paste text-blue-500 mr-1"></i> คัดลอกรูปภาพ (PrtSc/Screenshot) แล้วกด <strong>Ctrl + V</strong> ในหน้านี้เพื่อวางภาพได้ * รองรับ JPEG, PNG, WebP ขนาดไม่เกิน 5MB (แนบได้ 1 รูปต่อรายการ)</p>
-                        <p id="pen_file_lost" class="hidden text-[11px] text-amber-600 font-bold mt-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i> รูปหลักฐานที่แนบไว้ไม่ถูกเก็บข้ามการรีเฟรช กรุณาแนบรูปอีกครั้ง</p>
+                        <label id="pen_drop" class="evidence-drop">
+                            <input type="file" id="pen_file" accept="image/jpeg,image/png,image/webp" required onchange="renderEvidencePreview()" class="sr-only">
+                            <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>
+                            <span class="font-bold text-navy">คลิกเพื่อเลือกรูป หรือลากรูปมาวางที่นี่</span>
+                            <span class="text-xs text-slate-500">JPEG, PNG, WebP ไม่เกิน 5MB</span>
+                            <span id="pen_file_name" class="evidence-name hidden"></span>
+                        </label>
+                        <p class="text-xs text-slate-400 mt-1"><i class="fa-solid fa-paste text-blue-500 mr-1"></i> คัดลอกรูปภาพ (PrtSc/Screenshot) แล้วกด <strong>Ctrl + V</strong> ในหน้านี้เพื่อวางภาพได้ · แนบได้ 1 รูปต่อรายการ</p>
+                        <p id="pen_file_lost" class="hidden text-xs text-amber-600 font-bold mt-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i> รูปหลักฐานที่แนบไว้ไม่ถูกเก็บข้ามการรีเฟรช กรุณาแนบรูปอีกครั้ง</p>
                         <div id="penEvidencePreview" class="hidden mt-3 relative w-40 border border-slate-300 rounded-xl overflow-hidden bg-white shadow-sm aspect-video">
                             <img id="penEvidencePreviewImg" src="" alt="" class="w-full h-full object-cover">
-                            <button type="button" onclick="clearEvidenceFile()" class="absolute top-1 right-1 bg-rose-600 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] shadow hover:bg-rose-700" title="ลบภาพ"><i class="fa-solid fa-xmark"></i></button>
+                            <button type="button" onclick="clearEvidenceFile()" class="absolute top-1 right-1 bg-rose-600 text-white rounded-full w-8 h-8 flex items-center justify-center text-sm shadow hover:bg-rose-700" title="ลบภาพ" aria-label="ลบภาพหลักฐาน"><i class="fa-solid fa-xmark"></i></button>
                         </div>
                     </div>
                     
@@ -735,7 +762,16 @@
                 </div>
             </div>
 
-            <div class="bg-white border-2 border-gold/60 rounded-2xl p-4 sm:p-6 shadow-sm bg-gradient-to-r from-navy/5 via-white to-gold/5">
+            <nav id="settings-nav" class="settings-nav" aria-label="ไปยังส่วนต่าง ๆ ของตั้งค่าระบบ">
+                <button type="button" data-target="sec-account" onclick="scrollToSettingsSection('sec-account')"><i class="fa-solid fa-user-shield mr-1.5" aria-hidden="true"></i>บัญชีของฉัน</button>
+                <button type="button" data-target="sec-users" onclick="scrollToSettingsSection('sec-users')"><i class="fa-solid fa-users-gear mr-1.5" aria-hidden="true"></i>ผู้ใช้งาน</button>
+                <button type="button" data-target="penalty-type-panel" onclick="scrollToSettingsSection('penalty-type-panel')"><i class="fa-solid fa-list-check mr-1.5" aria-hidden="true"></i>ประเภทบทลงโทษ</button>
+                <button type="button" data-target="role-permission-panel" onclick="scrollToSettingsSection('role-permission-panel')"><i class="fa-solid fa-shield-halved mr-1.5" aria-hidden="true"></i>สิทธิ์ตามยศ</button>
+                <button type="button" data-target="option-list-panel" onclick="scrollToSettingsSection('option-list-panel')"><i class="fa-solid fa-list-ul mr-1.5" aria-hidden="true"></i>ตัวเลือกในฟอร์ม</button>
+                <button type="button" data-target="sec-audit" onclick="scrollToSettingsSection('sec-audit')"><i class="fa-solid fa-clock-rotate-left mr-1.5" aria-hidden="true"></i>ประวัติการทำงาน</button>
+            </nav>
+
+            <div id="sec-account" class="settings-section bg-white border-2 border-gold/60 rounded-2xl p-4 sm:p-6 shadow-sm bg-gradient-to-r from-navy/5 via-white to-gold/5">
                 <div class="flex items-center gap-3 sm:gap-4">
                     <div class="w-12 h-12 rounded-full bg-navy flex items-center justify-center text-gold text-xl border border-gold shadow-sm shrink-0" aria-hidden="true"><i class="fa-solid fa-user-shield"></i></div>
                     <div class="min-w-0">
@@ -804,9 +840,9 @@
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div class="grid grid-cols-1 gap-8">
                 <!-- User Roles Management -->
-                <div data-requires="users:read" class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 flex flex-col">
+                <div id="sec-users" data-requires="users:read" class="settings-section bg-white border border-slate-200 rounded-2xl shadow-sm p-6 flex flex-col">
                     <div class="mb-4 border-b pb-3 flex flex-wrap items-center justify-between gap-3">
                         <div>
                             <h3 class="text-xl font-bold text-navy"><i class="fa-solid fa-users-gear text-navy mr-2"></i>จัดการยศผู้ใช้งาน</h3>
@@ -817,8 +853,8 @@
                         </button>
                     </div>
 
-                    <div class="overflow-x-auto border rounded-xl flex-grow max-h-64 custom-scrollbar">
-                        <table class="w-full text-left text-sm">
+                    <div class="overflow-x-auto border rounded-xl flex-grow max-h-[32rem] custom-scrollbar">
+                        <table class="users-table w-full text-left text-sm">
                             <thead class="bg-slate-100 sticky top-0 text-xs font-bold text-slate-600 border-b">
                                 <tr>
                                     <th class="p-2.5">Discord ID</th>
@@ -833,18 +869,18 @@
                 </div>
 
                 <!-- Penalty Types Management -->
-                <div id="penalty-type-panel" class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 flex flex-col">
+                <div id="penalty-type-panel" class="settings-section bg-white border border-slate-200 rounded-2xl shadow-sm p-6 flex flex-col">
                     <h3 class="text-xl font-bold text-navy mb-4 border-b pb-3"><i class="fa-solid fa-list-check text-navy mr-2"></i>ตั้งค่าประเภทตัวเลือกบทลงโทษ</h3>
                     <div id="type-config-stale" class="hidden mb-4 bg-amber-50 border border-amber-300 text-amber-800 text-xs font-bold rounded-xl p-3">
                         <i class="fa-solid fa-triangle-exclamation mr-1"></i> เซิร์ฟเวอร์ที่ใช้อยู่เป็นเวอร์ชันเก่า ยังไม่รองรับการบันทึกเงื่อนไขของประเภทโทษ (ค่าที่ตั้งจะไม่ถูกเก็บ) กรุณารีสตาร์ตเซิร์ฟเวอร์ แล้วกด Ctrl+Shift+R
                     </div>
                     <div id="penalty-type-controls" data-requires="penalty_types:write" class="mb-5 space-y-3">
                         <div class="flex gap-3">
-                            <input type="text" id="new_penalty_type_name" oninput="suggestTypeBehavior()" placeholder="เช่น ฝากขัง, ยึดใบอนุญาต..." class="flex-grow border rounded-lg p-2.5 text-sm bg-white focus:ring-2 focus:ring-navy focus:outline-none">
+                            <input type="text" id="new_penalty_type_name" aria-label="ชื่อประเภทบทลงโทษใหม่" oninput="suggestTypeBehavior()" placeholder="เช่น ฝากขัง, ยึดใบอนุญาต..." class="flex-grow border rounded-lg p-2.5 text-sm bg-white focus:ring-2 focus:ring-navy focus:outline-none">
                             <button onclick="addPenaltyType()" class="bg-rose-600 hover:bg-rose-700 text-white px-6 rounded-lg font-bold text-sm shadow-sm transition shrink-0"><i class="fa-solid fa-plus mr-1"></i> เพิ่ม</button>
                         </div>
                         <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
-                            <p class="text-[11px] font-bold text-slate-500 mb-2"><i class="fa-solid fa-sliders mr-1"></i> เงื่อนไขของประเภทนี้ (ใช้กำหนดช่องที่ต้องกรอกและผลต่อสถานะวินัย)</p>
+                            <p class="text-xs font-bold text-slate-500 mb-2"><i class="fa-solid fa-sliders mr-1"></i> เงื่อนไขของประเภทนี้ (ใช้กำหนดช่องที่ต้องกรอกและผลต่อสถานะวินัย)</p>
                             <div id="new_type_options" class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-xs text-slate-700"></div>
                         </div>
                     </div>
@@ -856,7 +892,7 @@
                 </div>
             </div>
 
-            <section id="role-permission-panel" class="hidden bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-6" aria-labelledby="role-permission-heading">
+            <section id="role-permission-panel" class="settings-section hidden bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-6" aria-labelledby="role-permission-heading">
                 <div class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4 mb-4">
                     <div>
                         <h3 id="role-permission-heading" class="text-xl font-bold text-navy"><i class="fa-solid fa-shield-halved mr-2" aria-hidden="true"></i>สิทธิ์ตามยศ</h3>
@@ -881,7 +917,7 @@
                 <button type="button" id="retry-role-permissions" class="hidden mt-2 text-sm font-bold text-navy underline">โหลดสิทธิ์อีกครั้ง</button>
             </section>
 
-            <section id="option-list-panel" class="hidden bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-6" aria-labelledby="option-list-heading">
+            <section id="option-list-panel" class="settings-section hidden bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-6" aria-labelledby="option-list-heading">
                 <div class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4 mb-4">
                     <div>
                         <h3 id="option-list-heading" class="text-xl font-bold text-navy"><i class="fa-solid fa-list-ul mr-2" aria-hidden="true"></i>ตัวเลือกในฟอร์มสมาชิก</h3>
@@ -910,7 +946,7 @@
                     <p id="option-list-nomatch" class="hidden py-3 text-center text-sm text-slate-500">ไม่พบตัวเลือกที่ค้นหา</p>
                     <input id="option-list-file" type="file" accept="image/*" class="hidden" tabindex="-1">
                     <div class="mt-3 flex gap-2">
-                        <input id="option-list-new" type="text" maxlength="200" autocomplete="off" placeholder="พิมพ์ตัวเลือกใหม่แล้วกดเพิ่ม" class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                        <input id="option-list-new" aria-label="ตัวเลือกใหม่" type="text" maxlength="200" autocomplete="off" placeholder="พิมพ์ตัวเลือกใหม่แล้วกดเพิ่ม" class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm">
                         <button type="button" id="option-list-add" class="shrink-0 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 px-4 py-2 text-sm font-bold text-navy"><i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>เพิ่ม</button>
                     </div>
                     <p class="mt-2 text-xs text-slate-500"><i class="fa-regular fa-image mr-1" aria-hidden="true"></i>กดที่รูปหน้าชื่อเพื่อใส่หรือเปลี่ยนรูป (ย่อให้อัตโนมัติ) ใช้แสดงในรายการเลือกและแถวรายชื่อ</p>
@@ -926,7 +962,7 @@
             </section>
 
             <!-- Audit Logs -->
-            <div data-requires="audit:read" class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
+            <div id="sec-audit" data-requires="audit:read" class="settings-section bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
                 <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center border-b border-slate-100 pb-3 mb-5 gap-3">
                     <h3 class="text-xl font-bold text-navy"><i class="fa-solid fa-list-check mr-2"></i> ประวัติการทำงานของแอดมิน (Audit Logs)</h3>
                     <button onclick="loadAuditLogs(true)" class="text-navy bg-slate-100 hover:bg-slate-200 px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition"><i class="fa-solid fa-rotate-right mr-1"></i> โหลดข้อมูลใหม่</button>
@@ -936,7 +972,7 @@
                         <thead class="bg-slate-100 sticky top-0 z-10 shadow-sm text-slate-600">
                             <tr>
                                 <th class="p-3 w-36 whitespace-nowrap">วันที่/เวลา</th>
-                                <th class="p-3 w-48 whitespace-nowrap">Admin ID</th>
+                                <th class="p-3 w-56 whitespace-nowrap">ผู้ดำเนินการ</th>
                                 <th class="p-3">รายละเอียดการทำรายการ</th>
                             </tr>
                         </thead>
@@ -2539,6 +2575,59 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshSession(); });
     window.addEventListener('focus', () => refreshSession());
 
+    // Give every visible form control an accessible name: a <label> without "for" is tied to the
+    // control next to it. Ids are made unique so cloned member cards keep working.
+    let labelSeq = 0;
+    function labelControls(root = document) {
+        root.querySelectorAll('label:not([for])').forEach(label => {
+            if (label.querySelector('input, select, textarea')) return;
+            const control = label.parentElement?.querySelector('input:not([type="hidden"]), select, textarea');
+            if (!control) return;
+            if (!control.id || document.querySelectorAll(`[id="${control.id}"]`).length > 1) control.id = `ctl-${++labelSeq}`;
+            label.htmlFor = control.id;
+        });
+        root.querySelectorAll('label[for]').forEach(label => {
+            const control = document.getElementById(label.htmlFor);
+            const scope = label.parentElement;
+            if (control && scope && !scope.contains(control)) {
+                const own = scope.querySelector('input:not([type="hidden"]), select, textarea');
+                if (own) { if (!own.id || document.querySelectorAll(`[id="${own.id}"]`).length > 1) own.id = `ctl-${++labelSeq}`; label.htmlFor = own.id; }
+            }
+        });
+    }
+    labelControls();
+
+    // Settings: jump bar that only lists the sections you can see, and follows the scroll.
+    function scrollToSettingsSection(id) {
+        document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    function updateSettingsNav() {
+        const bar = document.getElementById('settings-nav');
+        if (!bar) return;
+        const header = document.querySelector('nav.sticky');
+        if (header) document.documentElement.style.setProperty('--nav-h', `${header.offsetHeight}px`);
+        const buttons = [...bar.querySelectorAll('button[data-target]')];
+        let current = null;
+        buttons.forEach(button => {
+            const section = document.getElementById(button.dataset.target);
+            const visible = !!section && section.offsetParent !== null;
+            button.classList.toggle('hidden', !visible);
+            if (visible && section.getBoundingClientRect().top <= (header?.offsetHeight || 80) + 120) current = button;
+        });
+        // At the very bottom the last visible section can never reach the top, so it takes over.
+        if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) current = buttons.filter(x => !x.classList.contains('hidden')).pop() || current;
+        buttons.forEach(button => button.classList.toggle('is-active', button === current));
+    }
+    (function initSettingsNav() {
+        const tab = document.getElementById('tab-roles');
+        if (!tab || !window.addEventListener) return;
+        let frame = 0;
+        const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (!tab.classList.contains('hidden')) updateSettingsNav(); }); };
+        window.addEventListener('scroll', schedule, { passive: true });
+        window.addEventListener('resize', schedule);
+        new MutationObserver(schedule).observe(tab, { subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+    })();
+
     // ==========================================
     // TAB SWITCHING
     // ==========================================
@@ -2650,7 +2739,7 @@
                 : '';
             const images = (item.imageUrls || []).length
                 ? `<div class="pt-3 border-t border-slate-100 flex flex-wrap gap-2 items-center">
-                        <span class="text-[11px] font-bold text-slate-500"><i class="fa-solid fa-images mr-1"></i> ภาพประกอบ:</span>
+                        <span class="text-xs font-bold text-slate-500"><i class="fa-solid fa-images mr-1"></i> ภาพประกอบ:</span>
                         ${item.imageUrls.map((url, j) => `<button type="button" onclick="openImageViewer(${i}, ${j})" class="w-14 h-14 rounded-lg overflow-hidden border border-slate-200 shadow-sm hover:scale-105 transition"><img src="${escapeHtml(url)}" alt="" class="w-full h-full object-cover"></button>`).join('')}
                    </div>`
                 : '';
@@ -2658,7 +2747,7 @@
                 <div class="flex justify-between items-start gap-4">
                     <div>
                         <h3 class="text-base font-extrabold text-navy tracking-tight">${escapeHtml(item.title)}</h3>
-                        <div class="flex flex-wrap items-center gap-2 mt-1 text-[11px] text-slate-500 font-mono">
+                        <div class="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-500 font-mono">
                             <span class="font-bold text-gold bg-navy px-2 py-0.5 rounded-full"><i class="fa-solid fa-user-shield mr-1"></i>${escapeHtml(item.authorName)} (${escapeHtml(item.authorRole)})</span>
                             <span>•</span>
                             <span class="font-bold text-slate-600"><i class="fa-regular fa-clock mr-1 text-slate-400"></i>${formatThaiDateTime(item.createdAt)}</span>
@@ -2757,7 +2846,7 @@
         document.getElementById('annThumbnailsGrid').innerHTML = annImages.map((url, i) => `
             <div class="relative border border-slate-300 rounded-lg overflow-hidden bg-white aspect-video">
                 <img src="${escapeHtml(url)}" alt="" class="w-full h-full object-cover">
-                <button type="button" onclick="removeAnnouncementImage(${i})" class="absolute top-1 right-1 bg-rose-600 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] shadow hover:bg-rose-700"><i class="fa-solid fa-xmark"></i></button>
+                <button type="button" onclick="removeAnnouncementImage(${i})" class="absolute top-1 right-1 bg-rose-600 text-white rounded-full w-7 h-7 flex items-center justify-center text-xs shadow hover:bg-rose-700" aria-label="ลบรูปนี้"><i class="fa-solid fa-xmark"></i></button>
             </div>`).join('');
     }
 
@@ -2932,14 +3021,14 @@
         optionRows.innerHTML = values.map((item, i) => `<li data-image="${escapeHtml(item.image || '')}" data-orig="${escapeHtml(item.orig)}" class="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1.5">
             <span class="w-5 shrink-0 text-right text-[11px] font-bold text-slate-400" data-num>${i + 1}</span>
             <span class="relative shrink-0">
-                <button type="button" data-act="image" title="ใส่หรือเปลี่ยนรูป" aria-label="ใส่หรือเปลี่ยนรูปของ ${escapeHtml(item.name)}" class="flex h-9 w-9 items-center justify-center overflow-hidden rounded-lg border border-dashed border-slate-300 bg-white hover:border-gold">${optionThumbHtml(item.name, item.image)}</button>
+                <button type="button" data-act="image" title="ใส่หรือเปลี่ยนรูป" aria-label="ใส่หรือเปลี่ยนรูปของ ${escapeHtml(item.name)}" class="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg border border-dashed border-slate-300 bg-white hover:border-gold">${optionThumbHtml(item.name, item.image)}</button>
                 ${item.image ? '<button type="button" data-act="clear-image" title="เอารูปออก" aria-label="เอารูปออก" class="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[8px] text-white"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>' : ''}
             </span>
             <input type="text" value="${escapeHtml(item.name)}" maxlength="200" aria-label="${escapeHtml(list.label)} ลำดับที่ ${i + 1}" class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
             <span class="flex shrink-0 gap-1">
-                <button type="button" data-act="up" title="เลื่อนขึ้น" aria-label="เลื่อนขึ้น" class="h-8 w-8 rounded-lg border border-slate-200 bg-white text-xs text-slate-500 hover:bg-slate-100 disabled:opacity-30"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
-                <button type="button" data-act="down" title="เลื่อนลง" aria-label="เลื่อนลง" class="h-8 w-8 rounded-lg border border-slate-200 bg-white text-xs text-slate-500 hover:bg-slate-100 disabled:opacity-30"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
-                <button type="button" data-act="remove" title="ลบ" aria-label="ลบ" class="h-8 w-8 rounded-lg border border-rose-200 bg-white text-xs text-rose-600 hover:bg-rose-50"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+                <button type="button" data-act="up" title="เลื่อนขึ้น" aria-label="เลื่อนขึ้น" class="h-10 w-10 rounded-lg border border-slate-200 bg-white text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-30"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+                <button type="button" data-act="down" title="เลื่อนลง" aria-label="เลื่อนลง" class="h-10 w-10 rounded-lg border border-slate-200 bg-white text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-30"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
+                <button type="button" data-act="remove" title="ลบ" aria-label="ลบ" class="h-10 w-10 rounded-lg border border-rose-200 bg-white text-sm text-rose-600 hover:bg-rose-50"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
             </span>
         </li>`).join('');
         document.getElementById('option-list-search-wrap').classList.toggle('hidden', values.length < OPTION_SEARCH_MIN);
@@ -3230,7 +3319,7 @@
         const box = document.getElementById('activeFilterChips');
         if (box) {
             box.classList.toggle('hidden', chips.length === 0);
-            box.innerHTML = '<span class="text-[11px] font-bold text-slate-400 uppercase tracking-wide">กำลังกรอง:</span>' + chips.join('');
+            box.innerHTML = '<span class="text-xs font-bold text-slate-400 uppercase tracking-wide">กำลังกรอง:</span>' + chips.join('');
         }
     }
 
@@ -3257,14 +3346,9 @@
 
         const isEmpty = Object.values(params).every(v => v === '');
         // Any keyword or filter leaves "show all" mode; with none, only the button shows everything.
-        if (!isEmpty) rosterShowAll = false;
+        // With no keyword or filter the whole roster is listed (paged), so the page is never empty.
+        rosterShowAll = isEmpty;
         saveRosterState(params);
-        if (isEmpty && !rosterShowAll) {
-            showPromptToSearch();
-            rosterNeedsRefresh = false;
-            lastRosterSearchKey = '';
-            return;
-        }
 
         loadRoster(params, force);
     }
@@ -3360,7 +3444,7 @@
                     ).join('')
                     : '';
 
-                return `<li onclick="openProfileModal('${escapeHtml(member.policeId)}', '${escapeHtml(member.id)}')" class="${bgClass} flex flex-col sm:flex-row sm:items-center justify-between px-6 py-4 cursor-pointer hover:opacity-80 transition gap-2">
+                return `<li onclick="openProfileModal('${escapeHtml(member.policeId)}', '${escapeHtml(member.id)}')" class="${bgClass} flex flex-col sm:flex-row sm:items-center justify-between px-5 py-3 cursor-pointer hover:opacity-80 transition gap-2">
                     <div class="flex flex-col sm:flex-row sm:items-center gap-2">
                         <span class="font-bold text-base">${escapeHtml(displayName(member))}</span>
                         <div class="flex flex-wrap gap-1.5 items-center">${badge}${deptBadge}${unitBadgesHtml}</div>
@@ -3369,8 +3453,8 @@
                 </li>`;
             }).join('');
 
-            return `<div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden mb-6">
-                <div class="bg-navy px-5 py-3 border-b border-gold text-white font-bold">รุ่นที่ ${escapeHtml(gen)}</div>
+            return `<div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden mb-4">
+                <div class="bg-navy px-5 py-2 border-b border-gold text-white font-bold flex items-center justify-between gap-3"><span>รุ่นที่ ${escapeHtml(gen)}</span><span class="text-xs font-medium text-gold/90">${members.length} คน</span></div>
                 <ul class="divide-y divide-slate-100">${rows}</ul>
             </div>`;
         }).join('') + rosterFooterHtml();
@@ -3497,7 +3581,7 @@
                 boxStyle = 'border-emerald-300 bg-emerald-50/60 opacity-85';
                 titleStyle = 'text-emerald-800 line-through';
                 textStyle = 'text-slate-500 line-through';
-                pardonBadge = `<span class="ml-2 bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full"><i class="fa-solid fa-hand-holding-heart mr-1"></i>อภัยโทษ${p.pardonReason ? ` (${escapeHtml(p.pardonReason)})` : ''}</span>`;
+                pardonBadge = `<span class="ml-2 bg-emerald-600 text-white text-[11px] font-bold px-2 py-0.5 rounded-full"><i class="fa-solid fa-hand-holding-heart mr-1"></i>อภัยโทษ${p.pardonReason ? ` (${escapeHtml(p.pardonReason)})` : ''}</span>`;
             } else if (canPardon) {
                 pardonBtn = `<button onclick="promptPardon('${escapeHtml(p.id)}', '${escapeHtml(info.policeId)}')" class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2.5 py-1 rounded-md shadow-sm transition shrink-0"><i class="fa-solid fa-hand-holding-heart mr-1"></i> อภัยโทษ</button>`;
             }
@@ -3804,33 +3888,33 @@
                         <div id="action_body_${idx}" class="hidden pt-2 border-t border-slate-100 space-y-3 pl-6">
                             ${hasFine ? `
                             <div>
-                                <label class="block text-[11px] font-bold text-emerald-700 mb-1"><i class="fa-solid fa-money-bill-wave mr-1"></i>จำนวนเงินค่าปรับ ($) *</label>
+                                <label class="block text-xs font-bold text-emerald-700 mb-1"><i class="fa-solid fa-money-bill-wave mr-1"></i>จำนวนเงินค่าปรับ ($) *</label>
                                 <input type="text" inputmode="numeric" id="pen_fine_${idx}" oninput="formatFineInput(this)" placeholder="ระบุจำนวนเงิน..." class="w-full text-xs p-2 border border-emerald-300 rounded-lg bg-emerald-50/50 font-bold text-navy focus:outline-none">
                             </div>` : ''}
                             ${hasDuration ? `
                             <div class="space-y-2">
-                                <label class="block text-[11px] font-bold text-navy"><i class="fa-solid fa-clock mr-1"></i>ระยะเวลา *</label>
+                                <label class="block text-xs font-bold text-navy"><i class="fa-solid fa-clock mr-1"></i>ระยะเวลา *</label>
                                 <select id="pen_type_${idx}" onchange="toggleActionDurationInput(${idx})" class="w-full text-xs p-2 border border-slate-300 rounded-lg bg-white font-medium focus:outline-none">
                                     <option value="ถาวร">ถาวร (ไม่มีวันหมดอายุ)</option>
                                     <option value="ระบุเดือน">กำหนดเป็นเดือน</option>
                                     <option value="ระบุวัน">กำหนดเป็นวัน (ระบุวันที่เอง)</option>
                                 </select>
                                 <div id="pen_month_box_${idx}" class="hidden">
-                                    <label class="block text-[10px] font-bold text-slate-500 mb-0.5">จำนวนเดือน *</label>
+                                    <label class="block text-xs font-bold text-slate-500 mb-0.5">จำนวนเดือน *</label>
                                     <input type="number" id="pen_months_${idx}" min="1" placeholder="เช่น 1, 3, 6..." class="w-full text-xs p-2 border rounded-lg bg-white">
                                 </div>
                                 <div id="pen_date_box_${idx}" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2">
                                     <div>
-                                        <label class="block text-[10px] font-bold text-slate-500 mb-0.5">วันที่เริ่มต้น *</label>
+                                        <label class="block text-xs font-bold text-slate-500 mb-0.5">วันที่เริ่มต้น *</label>
                                         <input type="date" id="pen_start_${idx}" data-range-with="pen_end_${idx}" onchange="syncDateRange(${idx})" class="w-full text-xs p-2 border rounded-lg bg-white">
                                     </div>
                                     <div>
-                                        <label class="block text-[10px] font-bold text-rose-600 mb-0.5">วันที่สิ้นสุด *</label>
+                                        <label class="block text-xs font-bold text-rose-600 mb-0.5">วันที่สิ้นสุด *</label>
                                         <input type="date" id="pen_end_${idx}" data-range-with="pen_start_${idx}" onchange="syncDateRange(${idx})" class="w-full text-xs p-2 border rounded-lg bg-white">
                                     </div>
                                 </div>
                             </div>` : ''}
-                            ${(!hasFine && !hasDuration) ? '<p class="text-[11px] text-slate-400">ประเภทนี้ไม่ต้องกำหนดค่าเพิ่มเติม</p>' : ''}
+                            ${(!hasFine && !hasDuration) ? '<p class="text-xs text-slate-400">ประเภทนี้ไม่ต้องกำหนดค่าเพิ่มเติม</p>' : ''}
                         </div>
                     </div>`;
                 }).join('')
@@ -3849,8 +3933,8 @@
                             <div class="flex flex-wrap gap-1 mt-1">${behaviorChips(p.behavior)}</div>
                         </td>
                         <td class="p-3 text-right whitespace-nowrap">
-                            ${canManage ? `<button onclick="editPenaltyTypeBehavior('${escapeHtml(p.id)}')" class="text-blue-600 hover:bg-blue-50 p-1.5 rounded-lg transition" title="แก้ไขเงื่อนไข"><i class="fa-solid fa-sliders"></i></button>` : ''}
-                            ${canManage ? `<button onclick="deletePenaltyType('${escapeHtml(p.id)}')" class="text-rose-600 hover:bg-rose-50 p-1.5 rounded-lg transition" title="ลบ"><i class="fa-solid fa-trash-can"></i></button>` : ''}
+                            ${canManage ? `<button onclick="editPenaltyTypeBehavior('${escapeHtml(p.id)}')" class="text-blue-600 hover:bg-blue-50 w-10 h-10 rounded-lg transition" title="แก้ไขเงื่อนไข" aria-label="แก้ไขเงื่อนไข"><i class="fa-solid fa-sliders"></i></button>` : ''}
+                            ${canManage ? `<button onclick="deletePenaltyType('${escapeHtml(p.id)}')" class="text-rose-600 hover:bg-rose-50 w-10 h-10 rounded-lg transition" title="ลบ" aria-label="ลบประเภทบทลงโทษ"><i class="fa-solid fa-trash-can"></i></button>` : ''}
                         </td>
                     </tr>`).join('')
                 : '<tr><td colspan="2" class="p-4 text-center text-xs text-slate-400">ไม่พบประเภทบทลงโทษในระบบ</td></tr>';
@@ -3950,6 +4034,11 @@
             URL.revokeObjectURL(img.dataset.objectUrl);
             img.dataset.objectUrl = '';
         }
+        const fileName = document.getElementById('pen_file_name');
+        if (fileName) {
+            fileName.textContent = file ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB` : '';
+            fileName.classList.toggle('hidden', !file);
+        }
         if (!file) {
             box.classList.add('hidden');
             img.src = '';
@@ -3968,6 +4057,22 @@
         document.getElementById('pen_file').value = '';
         renderEvidencePreview();
     }
+
+    // Drag an image onto the evidence box.
+    (function initEvidenceDrop() {
+        const drop = document.getElementById('pen_drop');
+        if (!drop || !drop.addEventListener) return;
+        ['dragenter', 'dragover'].forEach(type => drop.addEventListener(type, e => { e.preventDefault(); drop.classList.add('is-over'); }));
+        ['dragleave', 'drop'].forEach(type => drop.addEventListener(type, e => { e.preventDefault(); drop.classList.remove('is-over'); }));
+        drop.addEventListener('drop', e => {
+            const file = [...(e.dataTransfer?.files || [])].find(f => /^image\/(png|jpeg|webp)$/.test(f.type));
+            if (!file) { toast.warning('ไฟล์ไม่รองรับ', 'ใช้ได้เฉพาะ JPEG, PNG หรือ WebP'); return; }
+            const transfer = new DataTransfer();
+            transfer.items.add(file);
+            document.getElementById('pen_file').files = transfer.files;
+            renderEvidencePreview();
+        });
+    })();
 
     document.addEventListener('paste', function (e) {
         const tab = document.getElementById('tab-penalty');
@@ -4028,10 +4133,10 @@
                 return;
             }
             const statusBadge = m => m.employmentStatus === 'ปลดราชการ'
-                ? '<span class="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded">ปลดราชการ</span>'
-                : (m.employmentStatus === 'พักราชการ' ? '<span class="text-[10px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded">พักราชการ</span>' : '');
+                ? '<span class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded">ปลดราชการ</span>'
+                : (m.employmentStatus === 'พักราชการ' ? '<span class="text-[11px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded">พักราชการ</span>' : '');
             suggestions.innerHTML = `
-                <div class="px-3 py-2 text-[11px] font-bold text-slate-500 bg-slate-50 border-b border-slate-100 sticky top-0">
+                <div class="px-3 py-2 text-xs font-bold text-slate-500 bg-slate-50 border-b border-slate-100 sticky top-0">
                     <i class="fa-solid fa-users mr-1 text-gold"></i> ${val ? `ผลการค้นหา "${escapeHtml(val)}"` : 'รายชื่อเจ้าหน้าที่'}
                     <span class="font-normal text-slate-400">(${total.toLocaleString('en-US')} รายการ)</span>
                 </div>` + items.map(m => `
@@ -4040,11 +4145,11 @@
                         <div class="flex items-center gap-2">
                             <span class="font-bold text-navy text-sm truncate">${escapeHtml(displayName(m))}</span>${statusBadge(m)}
                         </div>
-                        <div class="text-[11px] text-slate-500 truncate">รุ่น ${escapeHtml(m.generation)} · ${escapeHtml(m.department || '-')}${m.unit ? ' · ' + escapeHtml(m.unit) : ''}</div>
+                        <div class="text-xs text-slate-500 truncate">รุ่น ${escapeHtml(m.generation)} · ${escapeHtml(m.department || '-')}${m.unit ? ' · ' + escapeHtml(m.unit) : ''}</div>
                     </div>
                     <span class="font-mono text-xs text-gold bg-navy px-2 py-0.5 rounded font-bold shrink-0">ID: ${escapeHtml(m.policeId)}</span>
                 </div>`).join('') + (total > items.length ? `
-                <div class="px-3 py-2 text-[11px] text-center text-slate-400 bg-slate-50">แสดง ${items.length} จาก ${total.toLocaleString('en-US')} รายการ — พิมพ์ชื่อหรือรหัสเพื่อค้นหาเพิ่ม</div>` : '');
+                <div class="px-3 py-2 text-xs text-center text-slate-400 bg-slate-50">แสดง ${items.length} จาก ${total.toLocaleString('en-US')} รายการ — พิมพ์ชื่อหรือรหัสเพื่อค้นหาเพิ่ม</div>` : '');
             suggestions.classList.remove('hidden');
             penaltyActiveIndex = -1;
             if (val && items.some(m => m.policeId === val)) checkPoliceIdPreview();
@@ -4201,8 +4306,8 @@
     ];
 
     function behaviorChips(b) {
-        const chips = BEHAVIOR_OPTIONS.filter(o => b && b[o[0]]).map(o => `<span class="${o[2]} text-[10px] font-bold px-1.5 py-0.5 rounded">${o[3]}</span>`);
-        return chips.length ? chips.join('') : '<span class="text-[10px] text-slate-400">ไม่มีเงื่อนไขพิเศษ (บันทึกอย่างเดียว)</span>';
+        const chips = BEHAVIOR_OPTIONS.filter(o => b && b[o[0]]).map(o => `<span class="${o[2]} text-[11px] font-bold px-1.5 py-0.5 rounded">${o[3]}</span>`);
+        return chips.length ? chips.join('') : '<span class="text-[11px] text-slate-400">ไม่มีเงื่อนไขพิเศษ (บันทึกอย่างเดียว)</span>';
     }
 
     function behaviorCheckboxes(prefix, values) {
@@ -4277,7 +4382,7 @@
         const res = await Swal.fire({
             title: 'เงื่อนไขของประเภทโทษ',
             html: `<div class="text-left text-sm space-y-2"><p class="font-bold text-navy mb-2">${escapeHtml(item.name)}</p>${behaviorCheckboxes('et', item.behavior)}
-                   <p class="text-[11px] text-slate-400 pt-2">มีผลกับบันทึกการลงโทษที่สร้างหลังจากนี้ รายการเดิมคงค่าเดิมไว้</p></div>`,
+                   <p class="text-xs text-slate-400 pt-2">มีผลกับบันทึกการลงโทษที่สร้างหลังจากนี้ รายการเดิมคงค่าเดิมไว้</p></div>`,
             showCancelButton: true,
             confirmButtonColor: '#0B1E36',
             confirmButtonText: 'บันทึก',
@@ -4431,6 +4536,7 @@
         const row = c.querySelector('.member-row').cloneNode(true);
         resetMemberRow(row);
         c.appendChild(row);
+        labelControls(row);
         renumberMemberRows();
         saveMemberDraft();
         if (focus) {
@@ -4552,8 +4658,8 @@
 
     function ruleActionsHtml(id) {
         return `<div class="inline-flex gap-1">
-            <button onclick="editRule('${escapeHtml(id)}')" class="text-blue-600 hover:bg-blue-50 w-8 h-8 rounded-lg transition" title="แก้ไข"><i class="fa-solid fa-pen"></i></button>
-            <button onclick="deleteRule('${escapeHtml(id)}')" class="text-rose-600 hover:bg-rose-50 w-8 h-8 rounded-lg transition" title="ลบ"><i class="fa-solid fa-trash-can"></i></button>
+            <button onclick="editRule('${escapeHtml(id)}')" class="text-blue-600 hover:bg-blue-50 w-10 h-10 rounded-lg transition" title="แก้ไข" aria-label="แก้ไขบทลงโทษ"><i class="fa-solid fa-pen"></i></button>
+            <button onclick="deleteRule('${escapeHtml(id)}')" class="text-rose-600 hover:bg-rose-50 w-10 h-10 rounded-lg transition" title="ลบ" aria-label="ลบบทลงโทษ"><i class="fa-solid fa-trash-can"></i></button>
         </div>`;
     }
 
@@ -4630,8 +4736,8 @@
                 <div class="font-bold text-slate-800 leading-snug">${escapeHtml(r.name)}</div>
                 ${r.description ? `<p class="mt-1.5 text-[13px] text-slate-600 whitespace-pre-wrap leading-relaxed">${escapeHtml(r.description)}</p>` : ''}
                 <div class="mt-3 grid grid-cols-2 gap-2">
-                    <div class="bg-emerald-50/60 border border-emerald-100 rounded-xl px-3 py-2"><div class="text-[10px] font-bold text-slate-500 mb-0.5">ค่าปรับ</div>${ruleAmountHtml(r.fine, 'fine')}</div>
-                    <div class="bg-rose-50/60 border border-rose-100 rounded-xl px-3 py-2"><div class="text-[10px] font-bold text-slate-500 mb-0.5">จำคุก / อื่นๆ</div>${ruleAmountHtml(r.jail, 'jail')}</div>
+                    <div class="bg-emerald-50/60 border border-emerald-100 rounded-xl px-3 py-2"><div class="text-xs font-bold text-slate-500 mb-0.5">ค่าปรับ</div>${ruleAmountHtml(r.fine, 'fine')}</div>
+                    <div class="bg-rose-50/60 border border-rose-100 rounded-xl px-3 py-2"><div class="text-xs font-bold text-slate-500 mb-0.5">จำคุก / อื่นๆ</div>${ruleAmountHtml(r.jail, 'jail')}</div>
                 </div>
                 ${canManage ? `<div class="mt-2 text-right">${ruleActionsHtml(r.id)}</div>` : ''}
             </div>`).join('')).join('');
@@ -4895,16 +5001,16 @@
         t.innerHTML = list.length
             ? list.map(u => `
                 <tr class="hover:bg-slate-50 transition">
-                    <td class="p-2.5 font-mono text-xs opacity-70 whitespace-nowrap">${escapeHtml(u.discordId)}</td>
-                    <td class="p-2.5 font-bold text-navy whitespace-nowrap">
+                    <td data-label="Discord ID" class="p-2.5 font-mono text-xs opacity-70 whitespace-nowrap">${escapeHtml(u.discordId)}</td>
+                    <td data-label="ชื่อบัญชี" class="p-2.5 font-bold text-navy whitespace-nowrap">
                         ${canManageAccount ? `<button type="button" class="user-edit-chip" data-name-user="${escapeHtml(u.id)}" aria-label="แก้ไขชื่อบัญชี ${escapeHtml(u.name)}" title="คลิกเพื่อแก้ไขชื่อบัญชี">${escapeHtml(u.name)}</button>` : escapeHtml(u.name)}
                     </td>
-                    <td class="p-2.5 whitespace-nowrap">
+                    <td data-label="ยศในระบบ" class="p-2.5 whitespace-nowrap">
                         ${availableUserRoles(u).length
                             ? `<button type="button" class="user-role-chip" data-role="${escapeHtml(u.role)}" data-role-user="${escapeHtml(u.id)}" aria-label="ปรับยศ ${escapeHtml(u.name)} (ปัจจุบัน ${escapeHtml(u.role)})" title="คลิกเพื่อปรับยศ">${escapeHtml(u.role)}</button>`
-                            : `<span class="user-role-chip" data-role="${escapeHtml(u.role)}"${u.role === 'Owner' ? ' title="ยศ Owner ถูกล็อก"' : ''}>${u.role === 'Owner' ? '<i class="fa-solid fa-lock text-[10px]" aria-hidden="true"></i><span class="sr-only">ยศถูกล็อก </span>' : ''}${escapeHtml(u.role)}</span>`}
+                            : `<span class="user-role-chip" data-role="${escapeHtml(u.role)}"${u.role === 'Owner' ? ' title="ยศ Owner ถูกล็อก"' : ''}>${u.role === 'Owner' ? '<i class="fa-solid fa-lock text-[11px]" aria-hidden="true"></i><span class="sr-only">ยศถูกล็อก </span>' : ''}${escapeHtml(u.role)}</span>`}
                     </td>
-                    ${canManageAccount ? `<td class="p-2.5 whitespace-nowrap"><button type="button" class="user-pid-chip${u.policeId ? '' : ' unbound'}" data-police-id-user="${escapeHtml(u.id)}" aria-label="ตั้งค่า Police ID ของ ${escapeHtml(u.name)}" title="คลิกเพื่อตั้งค่า Police ID">${escapeHtml(u.policeId || 'ผูก Police ID')}</button></td>` : ''}
+                    ${canManageAccount ? `<td data-label="Police ID" class="p-2.5 whitespace-nowrap"><button type="button" class="user-pid-chip${u.policeId ? '' : ' unbound'}" data-police-id-user="${escapeHtml(u.id)}" aria-label="ตั้งค่า Police ID ของ ${escapeHtml(u.name)}" title="คลิกเพื่อตั้งค่า Police ID">${escapeHtml(u.policeId || 'ผูก Police ID')}</button></td>` : ''}
                 </tr>`).join('')
             : `<tr><td colspan="${canManageAccount ? 4 : 3}" class="p-4 text-center text-xs text-slate-400">ไม่พบข้อมูลผู้ใช้งาน</td></tr>`;
     }
@@ -5147,17 +5253,19 @@
         // Show the actor's name and Discord ID when the user list is available.
         const actors = {};
         (Array.isArray(OIG_CACHE.users) ? OIG_CACHE.users : []).forEach(u => { actors[u.id] = u; });
-        // Legacy showed the admin's Discord ID; the name is kept as a tooltip.
+        // The name leads; the Discord ID (what the legacy sheet showed) stays beneath it.
         const actorLabel = id => {
             const u = actors[id];
-            return u ? `<span title="${escapeHtml(u.name)}">${escapeHtml(u.discordId)}</span>` : escapeHtml(id);
+            return u
+                ? `<span class="block font-bold text-navy font-sans">${escapeHtml(u.name || u.discordId)}</span><span class="block text-xs text-slate-500">${escapeHtml(u.discordId)}</span>`
+                : `<span class="block text-xs text-slate-500" title="บัญชีนี้ไม่อยู่ในรายชื่อผู้ใช้แล้ว">${escapeHtml(id)}</span>`;
         };
 
         t.innerHTML = list.length
             ? list.map(l => `
                 <tr class="hover:bg-slate-50 transition border-b border-slate-100">
                     <td class="p-3 opacity-70 whitespace-nowrap">${formatShortDateTime(l.createdAt)}</td>
-                    <td class="p-3 text-navy font-mono whitespace-nowrap">${actorLabel(l.actorId)}</td>
+                    <td class="p-3 whitespace-nowrap">${actorLabel(l.actorId)}</td>
                     <td class="p-3 text-slate-700">${escapeHtml(l.description)}</td>
                 </tr>`).join('')
             : '<tr><td colspan="3" class="p-4 text-center text-xs text-slate-400">ไม่พบประวัติการทำงาน</td></tr>';
