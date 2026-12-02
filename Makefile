@@ -1,4 +1,4 @@
-.PHONY: build run test test-integration vet fmt swagger verify docker-up docker-down
+.PHONY: build run test test-web test-integration vet fmt swagger verify docker-up docker-down
 
 build:
 	go build -o bin/oig-api ./cmd/api
@@ -28,10 +28,13 @@ swagger:
 		go run github.com/swaggo/swag/cmd/swag@v1.16.4 init -g main.go -d cmd/api,internal/http/handler,internal/http/response,internal/dto -o docs --parseInternal; \
 	fi
 
+test-web:
+	node --test tests/
+
 test-integration:
 	go test -tags=integration ./internal/repository/mongo
 
-verify: test vet build
+verify: test vet build test-web
 
 docker-up:
 	docker compose up --build

@@ -345,6 +345,7 @@ definitions:
         - medicalPrefix
         - department
         - unit
+        - generationRange
         example: unit
         type: string
       label:
@@ -1664,6 +1665,7 @@ paths:
         - medicalPrefix
         - department
         - unit
+        - generationRange
         in: path
         name: kind
         required: true

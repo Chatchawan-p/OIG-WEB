@@ -41,7 +41,7 @@ func (h *AdminHandler) ListOptions(c *gin.Context) {
 // @Security BearerAuth
 // @Accept json
 // @Produce json
-// @Param kind path string true "List kind" Enums(rank,medicalPrefix,department,unit)
+// @Param kind path string true "List kind" Enums(rank,medicalPrefix,department,unit,generationRange)
 // @Param body body dto.UpdateOptionListRequest true "Current revision plus either the complete list or the changes"
 // @Success 200 {object} response.Envelope{data=dto.OptionList}
 // @Failure 400,401,403,404,409 {object} response.Envelope

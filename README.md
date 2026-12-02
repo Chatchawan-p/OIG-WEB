@@ -87,7 +87,9 @@ make test      # go test ./...
 TEST_MONGO_URI=mongodb://localhost:27017 make test-integration
 make vet       # go vet ./...
 make build     # build bin/oig-api
-make verify    # test, vet, and build
+make test-web  # node --test tests/ (frontend tests; needs Node 20+)
+make verify    # Go tests, vet, build, and frontend tests
+node scripts/build-manual.mjs   # rebuild manual/ (HTML + PDF) from docs/user-manual.md; see the script header
 ```
 
 ## Documentation
@@ -99,6 +101,9 @@ make verify    # test, vet, and build
 - [Frontend/API mapping](docs/frontend-api-mapping.md)
 - [Frontend integration guide](docs/frontend-integration.md)
 
-## Current limitation
+## Open items
 
-The Apps Script source was reviewed and its rules are recorded in [docs/legacy-migration.md](docs/legacy-migration.md), including the deliberate deviations. The script is not committed because it embeds a Discord client secret and production identifiers; commit a redacted copy as `legacy/google-apps-script.js` and rotate that secret. The Sheets exports were imported into `oig_dev` with `cmd/import-legacy` (see [docs/legacy-migration.md](docs/legacy-migration.md#legacy-data-import-tool-cmdimport-legacy)); keep the CSV files outside the repository. `index.html` still lacks an announcements board and must apply the documented integration changes.
+- The Apps Script source was reviewed and its rules are recorded in [docs/legacy-migration.md](docs/legacy-migration.md), including the deliberate deviations. The script is not committed because it embeds a Discord client secret and production identifiers; commit a redacted copy as `legacy/google-apps-script.js` and rotate that secret.
+- The Sheets exports were imported into `oig_dev` with `cmd/import-legacy` (see [docs/legacy-migration.md](docs/legacy-migration.md#legacy-data-import-tool-cmdimport-legacy)); keep the CSV files outside the repository.
+- Penalty evidence is stored on the server's disk (`EVIDENCE_STORAGE_PATH`). On Render this needs the persistent disk declared in `render.yaml`; without it the images are lost on every deploy.
+- The user manual has no screenshots yet.

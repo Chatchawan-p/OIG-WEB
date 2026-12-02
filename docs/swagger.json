@@ -1505,7 +1505,8 @@
                             "rank",
                             "medicalPrefix",
                             "department",
-                            "unit"
+                            "unit",
+                            "generationRange"
                         ],
                         "type": "string",
                         "description": "List kind",
@@ -3250,7 +3251,8 @@
                         "rank",
                         "medicalPrefix",
                         "department",
-                        "unit"
+                        "unit",
+                        "generationRange"
                     ],
                     "example": "unit"
                 },

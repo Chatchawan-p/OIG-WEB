@@ -1508,7 +1508,8 @@ const docTemplate = `{
                             "rank",
                             "medicalPrefix",
                             "department",
-                            "unit"
+                            "unit",
+                            "generationRange"
                         ],
                         "type": "string",
                         "description": "List kind",
@@ -3253,7 +3254,8 @@ const docTemplate = `{
                         "rank",
                         "medicalPrefix",
                         "department",
-                        "unit"
+                        "unit",
+                        "generationRange"
                     ],
                     "example": "unit"
                 },

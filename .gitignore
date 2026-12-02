@@ -6,3 +6,5 @@ bin/
 coverage.out
 data/evidence/*
 !data/evidence/.gitkeep
+.idea/
+node_modules/

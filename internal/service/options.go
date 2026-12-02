@@ -6,7 +6,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/oig-police/oig-web/internal/apperror"
@@ -20,6 +22,8 @@ const (
 	OptionMedicalPrefix = "medicalPrefix"
 	OptionDepartment    = "department"
 	OptionUnit          = "unit"
+	// OptionGenerationRange lists the ranges of the roster's "generation range" filter ("1-50", "201+").
+	OptionGenerationRange = "generationRange"
 )
 
 const (
@@ -33,16 +37,41 @@ type optionSpec struct {
 	Label     string
 	MaxLength int
 	Defaults  []string
+	// Validate, when set, returns a message for a name this kind does not accept.
+	Validate func(name string) string
 }
 
 var optionSpecs = []optionSpec{
 	{OptionRank, "ยศ", 100, []string{
 		"พล.ต.อ.", "Agent", "พล.ต.ท.", "พล.ต.ต.", "พ.ต.อ.", "พ.ต.ท.", "พ.ต.ต.", "ร.ต.อ.", "ร.ต.ท.",
 		"ร.ต.ต.", "ด.ต.", "จ.ส.ต.", "ส.ต.อ.", "ส.ต.ท.", "ส.ต.ต.", "ว่าที่.สิบตรี", "นร.ตร.",
-	}},
-	{OptionMedicalPrefix, "คำนำหน้า", 100, []string{"นพ.", "พญ."}},
-	{OptionDepartment, "สังกัด", 200, DefaultDepartments},
-	{OptionUnit, "หน่วย", 200, []string{"DOA", "Detective", "Paramedic", "S.W.A.T", "จเรตำรวจ"}},
+	}, nil},
+	{OptionMedicalPrefix, "คำนำหน้า", 100, []string{"นพ.", "พญ."}, nil},
+	{OptionDepartment, "สังกัด", 200, DefaultDepartments, nil},
+	{OptionUnit, "หน่วย", 200, []string{"DOA", "Detective", "Paramedic", "S.W.A.T", "จเรตำรวจ"}, nil},
+	// Keep appending here: optionSpecs[2] (department) is addressed by index.
+	{OptionGenerationRange, "ช่วงรุ่น", 20, []string{"1-50", "51-100", "101-200", "201+"}, validateGenerationRange},
+}
+
+var generationRangePattern = regexp.MustCompile(`^(\d{1,6})(?:(\+)|-(\d{1,6}))?$`)
+
+// validateGenerationRange accepts the forms the roster filter understands, in canonical spelling:
+// "N", "min-max" (max >= min) or "min+", every number at least 1.
+func validateGenerationRange(name string) string {
+	match := generationRangePattern.FindStringSubmatch(name)
+	if match == nil {
+		return `must be a generation ("12"), a range ("1-50") or an open range ("201+")`
+	}
+	minimum, _ := strconv.Atoi(match[1])
+	if minimum < 1 {
+		return "generations start at 1"
+	}
+	if match[3] != "" {
+		if maximum, _ := strconv.Atoi(match[3]); maximum < minimum {
+			return "the maximum must be greater than or equal to the minimum"
+		}
+	}
+	return ""
 }
 
 // reservedOptions are the "none" placeholders the forms add themselves.
@@ -277,6 +306,12 @@ func cleanOptionItems(spec optionSpec, items []model.OptionItem) ([]model.Option
 		case slices.Contains(reservedOptions, name):
 			validation.Add(field+".name", "is reserved for the empty choice")
 			continue
+		}
+		if spec.Validate != nil {
+			if message := spec.Validate(name); message != "" {
+				validation.Add(field+".name", message)
+				continue
+			}
 		}
 		key := strings.ToLower(name)
 		if _, dup := seen[key]; dup {

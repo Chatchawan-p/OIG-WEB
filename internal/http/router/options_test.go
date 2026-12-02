@@ -35,7 +35,7 @@ func TestOwnerManagesFormOptionLists(t *testing.T) {
 			Items    []struct{ Name string }
 		}
 	}
-	if err := json.Unmarshal([]byte(listing), &parsed); err != nil || len(parsed.Data) != 4 {
+	if err := json.Unmarshal([]byte(listing), &parsed); err != nil || len(parsed.Data) != 5 {
 		t.Fatalf("unexpected listing: %s", listing)
 	}
 	for _, list := range parsed.Data {
@@ -78,8 +78,15 @@ func TestOwnerManagesFormOptionLists(t *testing.T) {
 		t.Fatalf("departments ignore the saved list: %s", departments)
 	}
 
+	// Generation ranges must be ones the roster filter accepts.
+	const ranges = "/api/v1/options/generationRange"
+	for _, bad := range []string{"abc", "0-5", "50-10", "1 - 50", "-5", "5-", "1-2-3", "0+"} {
+		call(http.MethodPatch, ranges, ownerToken, `{"revision":0,"items":[{"name":"`+bad+`"}]}`, http.StatusBadRequest)
+	}
+	call(http.MethodPatch, ranges, ownerToken, `{"revision":0,"items":[{"name":"1-100"},{"name":"101+"},{"name":"7"}]}`, http.StatusOK)
+
 	audit := call(http.MethodGet, "/api/v1/audit-logs?page=1&limit=50", ownerToken, "", http.StatusOK)
-	if strings.Count(audit, "options.changed") != 4 {
+	if strings.Count(audit, "options.changed") != 5 {
 		t.Fatalf("unexpected audit results: %s", audit)
 	}
 }

@@ -462,7 +462,8 @@
                                 <option value="">ทุกรุ่น</option>
                                 <option value="1-50">รุ่น 1 - 50</option>
                                 <option value="51-100">รุ่น 51 - 100</option>
-                                <option value="101+">รุ่น 101 - ปัจจุบัน</option>
+                                <option value="101-200">รุ่น 101 - 200</option>
+                                <option value="201+">รุ่น 201 ขึ้นไป</option>
                             </select>
                         </div>
                     </div>
@@ -930,6 +931,7 @@
                             <option value="medicalPrefix">คำนำหน้า</option>
                             <option value="department">สังกัด</option>
                             <option value="unit">หน่วย</option>
+                            <option value="generationRange">ช่วงรุ่น (ตัวกรองรายชื่อ)</option>
                         </select>
                     </div>
                 </div>
@@ -949,7 +951,8 @@
                         <input id="option-list-new" aria-label="ตัวเลือกใหม่" type="text" maxlength="200" autocomplete="off" placeholder="พิมพ์ตัวเลือกใหม่แล้วกดเพิ่ม" class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm">
                         <button type="button" id="option-list-add" class="shrink-0 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 px-4 py-2 text-sm font-bold text-navy"><i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>เพิ่ม</button>
                     </div>
-                    <p class="mt-2 text-xs text-slate-500"><i class="fa-regular fa-image mr-1" aria-hidden="true"></i>กดที่รูปหน้าชื่อเพื่อใส่หรือเปลี่ยนรูป (ย่อให้อัตโนมัติ) ใช้แสดงในรายการเลือกและแถวรายชื่อ</p>
+                    <p id="option-list-range-hint" class="mt-2 hidden text-xs text-slate-500"><i class="fa-solid fa-layer-group mr-1" aria-hidden="true"></i>พิมพ์เป็นตัวเลข เช่น <b>1-50</b> (รุ่น 1 ถึง 50), <b>201+</b> (รุ่น 201 ขึ้นไป) หรือ <b>12</b> (รุ่นเดียว) แล้วระบบจะแสดงในตัวกรอง "ช่วงรุ่น" ของหน้ารายชื่อ</p>
+                    <p id="option-list-image-hint" class="mt-2 text-xs text-slate-500"><i class="fa-regular fa-image mr-1" aria-hidden="true"></i>กดที่รูปหน้าชื่อเพื่อใส่หรือเปลี่ยนรูป (ย่อให้อัตโนมัติ) ใช้แสดงในรายการเลือกและแถวรายชื่อ</p>
                     <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
                         <p id="option-list-status" class="text-sm text-slate-600" role="status"></p>
                         <div class="flex flex-wrap gap-2">
@@ -1945,7 +1948,7 @@
             // A filter's generic left icon gives way to the badge of the selected organisation.
             const lead = cs.wrap.previousElementSibling;
             if (lead && lead.tagName === 'I') lead.classList.toggle('hidden', !!badge);
-            const label = select.labels[0]?.textContent.trim();
+            const label = (select.labels[0] || (select.id ? document.querySelector(`label[data-for-select="${select.id}"]`) : null))?.textContent.trim();
             if (label) cs.trigger.setAttribute('aria-label', `${label} ${cs.label.textContent}`);
             cs.trigger.disabled = select.disabled;
             cs.trigger.classList.toggle('filter-active', select.classList.contains('filter-active'));
@@ -2579,19 +2582,36 @@
     // control next to it. Ids are made unique so cloned member cards keep working.
     let labelSeq = 0;
     function labelControls(root = document) {
+        const uniqueId = control => { if (!control.id || document.querySelectorAll(`[id="${control.id}"]`).length > 1) control.id = `ctl-${++labelSeq}`; return control.id; };
+        const link = (label, control) => {
+            if (control.tagName === 'SELECT' && !control.hasAttribute('data-native')) {
+                // Selects are drawn by the custom drop-down. A real label-for would pop the browser's own
+                // list open when the label is clicked, so the label focuses the custom button instead.
+                label.dataset.forSelect = uniqueId(control);
+                if (!label._csFocus) {
+                    label._csFocus = true;
+                    label.addEventListener('click', () => {
+                        const target = document.getElementById(label.dataset.forSelect);
+                        (target?._cs?.trigger || target)?.focus();
+                    });
+                }
+                label.removeAttribute('for');
+                if (control._cs) control.selectedIndex = control.selectedIndex; // refresh the trigger's accessible name
+            } else {
+                label.htmlFor = uniqueId(control);
+            }
+        };
         root.querySelectorAll('label:not([for])').forEach(label => {
             if (label.querySelector('input, select, textarea')) return;
             const control = label.parentElement?.querySelector('input:not([type="hidden"]), select, textarea');
-            if (!control) return;
-            if (!control.id || document.querySelectorAll(`[id="${control.id}"]`).length > 1) control.id = `ctl-${++labelSeq}`;
-            label.htmlFor = control.id;
+            if (control) link(label, control);
         });
         root.querySelectorAll('label[for]').forEach(label => {
             const control = document.getElementById(label.htmlFor);
             const scope = label.parentElement;
             if (control && scope && !scope.contains(control)) {
                 const own = scope.querySelector('input:not([type="hidden"]), select, textarea');
-                if (own) { if (!own.id || document.querySelectorAll(`[id="${own.id}"]`).length > 1) own.id = `ctl-${++labelSeq}`; label.htmlFor = own.id; }
+                if (own) link(label, own);
             }
         });
     }
@@ -2910,8 +2930,21 @@
         rank: ['select[name="rank"]', '#e_rank'],
         medicalPrefix: ['select[name="medPrefix"]', '#e_medPrefix'],
         department: ['select[name="department"]', '#e_dept'],
-        unit: ['select[name="unit"]', '#e_unit', '#filterUnit']
+        unit: ['select[name="unit"]', '#e_unit', '#filterUnit'],
+        generationRange: ['#filterGenRange']
     };
+    // Generation ranges are stored as "1-50" / "201+" / "12"; the filter and the editor show them in words.
+    const RANGE_KIND = 'generationRange';
+    function generationRangeLabel(value) {
+        const text = String(value).trim();
+        if (/^\d+\+$/.test(text)) return `รุ่น ${text.slice(0, -1)} ขึ้นไป`;
+        const m = text.match(/^(\d+)-(\d+)$/);
+        return m ? `รุ่น ${m[1]} - ${m[2]}` : (/^\d+$/.test(text) ? `รุ่น ${text}` : text);
+    }
+    function isValidGenerationRange(value) {
+        const m = String(value).match(/^(\d{1,6})(?:(\+)|-(\d{1,6}))?$/);
+        return !!m && +m[1] >= 1 && (!m[3] || +m[3] >= +m[1]);
+    }
 
     // Select the stored value; text that is no longer (or never was) in the list is kept as an extra
     // option, so editing a member never silently erases a legacy or since-removed value.
@@ -2929,25 +2962,29 @@
     }
 
     // Rebuild a select from a list, keeping its first (empty / "all") option and its selection.
-    function fillOptionSelect(select, names) {
+    function fillOptionSelect(select, names, labelOf, strict) {
         if (!select || !names) return;
         const previous = select.value;
         const emptyValue = select.options[0]?.value ?? '';
         [...select.options].slice(1).forEach(o => o.remove());
-        names.forEach(value => select.add(new Option(value, value)));
-        setSelectKeepingStored(select, previous, emptyValue);
+        names.forEach(value => select.add(new Option(labelOf ? labelOf(value) : value, value)));
+        // A filter must never show a value that is no longer offered, so it falls back to "all".
+        if (strict) select.value = names.includes(previous) ? previous : emptyValue;
+        else setSelectKeepingStored(select, previous, emptyValue);
     }
 
     function applyFormOptions() {
         if (!formOptions) return;
         const images = new Map();
-        formOptions.forEach(list => list.items.forEach(item => { if (item.image) images.set(item.name.toLowerCase(), item.image); }));
+        formOptions.filter(list => list.kind !== RANGE_KIND).forEach(list => list.items.forEach(item => { if (item.image) images.set(item.name.toLowerCase(), item.image); }));
         const imagesChanged = images.size !== customBadges.size || [...images].some(([k, v]) => customBadges.get(k) !== v);
         customBadges = images;
         formOptions.forEach(list => {
             const names = list.items.map(item => item.name);
             (OPTION_SELECTS[list.kind] || []).forEach(selector =>
-                document.querySelectorAll(selector).forEach(select => fillOptionSelect(select, names)));
+                document.querySelectorAll(selector).forEach(select => list.kind === RANGE_KIND
+                    ? fillOptionSelect(select, names, generationRangeLabel, true)
+                    : fillOptionSelect(select, names)));
         });
         // Roster rows drawn before the images arrived get redrawn with them.
         if (imagesChanged && rosterLoaded.length) {
@@ -3018,13 +3055,17 @@
         const list = optionListOf(kind);
         if (!list) return;
         const values = (valuesOverride || optionDrafts.get(kind) || list.items).map(item => ({ ...item, orig: item.orig === undefined ? item.name : item.orig }));
+        const plain = kind === RANGE_KIND;
+        document.getElementById('option-list-range-hint').classList.toggle('hidden', !plain);
+        document.getElementById('option-list-image-hint').classList.toggle('hidden', plain);
+        optionNew.placeholder = plain ? 'เช่น 1-50 หรือ 201+ แล้วกดเพิ่ม' : 'พิมพ์ตัวเลือกใหม่แล้วกดเพิ่ม';
         optionRows.innerHTML = values.map((item, i) => `<li data-image="${escapeHtml(item.image || '')}" data-orig="${escapeHtml(item.orig)}" class="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1.5">
             <span class="w-5 shrink-0 text-right text-[11px] font-bold text-slate-400" data-num>${i + 1}</span>
-            <span class="relative shrink-0">
+            ${plain ? '' : `<span class="relative shrink-0">
                 <button type="button" data-act="image" title="ใส่หรือเปลี่ยนรูป" aria-label="ใส่หรือเปลี่ยนรูปของ ${escapeHtml(item.name)}" class="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg border border-dashed border-slate-300 bg-white hover:border-gold">${optionThumbHtml(item.name, item.image)}</button>
                 ${item.image ? '<button type="button" data-act="clear-image" title="เอารูปออก" aria-label="เอารูปออก" class="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[8px] text-white"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>' : ''}
-            </span>
-            <input type="text" value="${escapeHtml(item.name)}" maxlength="200" aria-label="${escapeHtml(list.label)} ลำดับที่ ${i + 1}" class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+            </span>`}
+            <input type="text" value="${escapeHtml(item.name)}" maxlength="${plain ? 20 : 200}" aria-label="${escapeHtml(list.label)} ลำดับที่ ${i + 1}" class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
             <span class="flex shrink-0 gap-1">
                 <button type="button" data-act="up" title="เลื่อนขึ้น" aria-label="เลื่อนขึ้น" class="h-10 w-10 rounded-lg border border-slate-200 bg-white text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-30"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
                 <button type="button" data-act="down" title="เลื่อนลง" aria-label="เลื่อนลง" class="h-10 w-10 rounded-lg border border-slate-200 bg-white text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-30"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
@@ -3159,13 +3200,17 @@
             setOptionListStatus(`มี "${value}" อยู่ในรายการแล้ว`, true);
             return;
         }
+        if (optionKindSelect.value === RANGE_KIND && !isValidGenerationRange(value)) {
+            setOptionListStatus('ช่วงรุ่นต้องเป็นรูปแบบ 1-50, 201+ หรือเลขรุ่นเดียว เช่น 12 (เริ่มที่ 1 และตัวหลังต้องไม่น้อยกว่าตัวแรก)', true);
+            return;
+        }
         values.push({ name: value, image: '', orig: '' });
         optionNew.value = '';
         optionSearch.value = '';
         renderOptionEditor(values);
         const last = optionRows.lastElementChild;
         last?.scrollIntoView({ block: 'nearest' });
-        last?.querySelector('[data-act="image"]')?.focus({ preventScroll: true });
+        (last?.querySelector('[data-act="image"]') || last?.querySelector('input'))?.focus({ preventScroll: true });
     }
     document.getElementById('option-list-add').addEventListener('click', addOptionFromInput);
     optionNew.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addOptionFromInput(); } });
@@ -3186,6 +3231,8 @@
         const values = optionRowValues().map(v => ({ name: v.name.trim(), image: v.image, orig: v.orig }));
         if (!list || optionSaving || !optionIsDirty(kind, values)) return;
         if (values.some(v => !v.name)) { setOptionListStatus('มีช่องที่ว่างอยู่ กรุณากรอกหรือลบช่องนั้น', true); return; }
+        const badRange = kind === RANGE_KIND && values.find(v => !isValidGenerationRange(v.name));
+        if (badRange) { setOptionListStatus(`"${badRange.name}" ไม่ใช่ช่วงรุ่นที่ถูกต้อง ใช้รูปแบบ 1-50, 201+ หรือ 12`, true); return; }
         optionSaving = true;
         optionSave.disabled = true;
         setOptionListStatus('กำลังบันทึก…');

@@ -33,3 +33,16 @@ func TestCheckOptionImage(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateGenerationRange(t *testing.T) {
+	for _, ok := range []string{"1", "12", "1-50", "51-100", "7-7", "201+", "1+"} {
+		if message := validateGenerationRange(ok); message != "" {
+			t.Errorf("%q should be accepted: %s", ok, message)
+		}
+	}
+	for _, bad := range []string{"", "abc", "0", "0-5", "50-10", "1 - 50", "-5", "5-", "1-2-3", "0+", "+5", "1.5", "1234567"} {
+		if validateGenerationRange(bad) == "" {
+			t.Errorf("%q should be rejected", bad)
+		}
+	}
+}
