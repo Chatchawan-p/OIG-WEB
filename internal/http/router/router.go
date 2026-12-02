@@ -137,6 +137,8 @@ func registerAPI(engine *gin.Engine, cfg config.Config, dependencies Dependencie
 	protected.GET("/users", appmiddleware.Require(dependencies.Policy, authz.ReadUsers), adminHandler.ListUsers)
 	protected.POST("/users", appmiddleware.Require(dependencies.Policy, authz.WriteUserRoles), adminHandler.CreateUser)
 	protected.PATCH("/users/:id/role", appmiddleware.Require(dependencies.Policy, authz.WriteUserRoles), adminHandler.UpdateUserRole)
+	protected.POST("/users/:id/deactivate", appmiddleware.Require(dependencies.Policy, authz.WriteUserRoles), adminHandler.DeactivateUser)
+	protected.POST("/users/:id/reactivate", appmiddleware.Require(dependencies.Policy, authz.WriteUserRoles), adminHandler.ReactivateUser)
 	protected.PATCH("/users/:id/name", appmiddleware.Require(dependencies.Policy, authz.WriteUserRoles), adminHandler.RenameUser)
 	protected.GET("/audit-logs", appmiddleware.Require(dependencies.Policy, authz.ReadAudit), adminHandler.ListAuditLogs)
 	protected.GET("/announcements", appmiddleware.Require(dependencies.Policy, authz.ReadAnnouncements), adminHandler.ListAnnouncements)

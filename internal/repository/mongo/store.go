@@ -171,6 +171,51 @@ func (s *Store) CreateUserWithAudit(ctx context.Context, user model.User, audit 
 	})
 }
 
+// DeactivateUserWithAudit closes an account: it keeps the Discord ID and name for the audit trail, drops the
+// Police ID and every credential, and bumps the token version so open sessions stop working at once.
+func (s *Store) DeactivateUserWithAudit(ctx context.Context, user model.User, now time.Time, audit model.AuditLog) error {
+	return s.db.WithTransaction(ctx, func(tx context.Context) error {
+		result, err := s.users().UpdateOne(tx,
+			bson.M{"user_id": user.UserID, "token_version": user.TokenVersion, "deactivated_at": nil},
+			bson.M{
+				"$set":   bson.M{"deactivated_at": now, "updated_at": now},
+				"$unset": bson.M{"police_id": "", "passkey": "", "passkey_id_hash": "", "password_hash": ""},
+				"$inc":   bson.M{"token_version": 1},
+			})
+		if err != nil {
+			return mapError(err)
+		}
+		if result.MatchedCount == 0 {
+			return apperror.ErrConflict
+		}
+		_, err = s.audits().InsertOne(tx, audit)
+		return mapError(err)
+	})
+}
+
+// ReactivateUserWithAudit opens a closed account again with the given role. Credentials stay cleared.
+func (s *Store) ReactivateUserWithAudit(ctx context.Context, userID string, change repository.UserReactivation, now time.Time, audit model.AuditLog) (model.User, error) {
+	set := bson.M{"role": change.Role, "updated_at": now}
+	if change.PoliceID != "" {
+		set["police_id"] = change.PoliceID
+	}
+	if change.DisplayName != "" {
+		set["display_name"], set["display_name_managed"] = change.DisplayName, change.DisplayNameManaged
+	}
+	var updated model.User
+	err := s.db.WithTransaction(ctx, func(tx context.Context) error {
+		err := s.users().FindOneAndUpdate(tx, bson.M{"user_id": userID, "deactivated_at": bson.M{"$ne": nil}},
+			bson.M{"$set": set, "$unset": bson.M{"deactivated_at": ""}, "$inc": bson.M{"token_version": 1}},
+			options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&updated)
+		if err != nil {
+			return mapError(err)
+		}
+		_, err = s.audits().InsertOne(tx, audit)
+		return mapError(err)
+	})
+	return updated, err
+}
+
 func (s *Store) CountUsersByRoles(ctx context.Context, roles ...model.Role) (int64, error) {
 	filter := bson.M{}
 	if len(roles) > 0 {

@@ -22,14 +22,21 @@ type PenaltyRule struct {
 }
 
 type User struct {
-	ID        string    `json:"id"`
-	DiscordID string    `json:"discordId"`
-	PoliceID  string    `json:"policeId,omitempty"`
-	Name      string    `json:"name"`
-	Avatar    string    `json:"avatar,omitempty"`
-	Role      string    `json:"role"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	ID        string `json:"id"`
+	DiscordID string `json:"discordId"`
+	PoliceID  string `json:"policeId,omitempty"`
+	Name      string `json:"name"`
+	Avatar    string `json:"avatar,omitempty"`
+	Role      string `json:"role"`
+	// DeactivatedAt is set for a closed account. Closed accounts stay in the list so audit entries keep their names.
+	DeactivatedAt *time.Time `json:"deactivatedAt,omitempty"`
+	CreatedAt     time.Time  `json:"createdAt"`
+	UpdatedAt     time.Time  `json:"updatedAt"`
+}
+
+// ReactivateUserRequest opens a closed account again. Role defaults to Guest, which holds no permissions.
+type ReactivateUserRequest struct {
+	Role string `json:"role,omitempty" enums:"Screener,Admin,Guest"`
 }
 
 type UpdateRoleRequest struct {

@@ -46,9 +46,15 @@ type User struct {
 	AvatarURL          string             `bson:"avatar_url,omitempty"`
 	Role               Role               `bson:"role"`
 	TokenVersion       int64              `bson:"token_version"`
-	CreatedAt          time.Time          `bson:"created_at"`
-	UpdatedAt          time.Time          `bson:"updated_at"`
+	// DeactivatedAt is set when an Owner closed the account. A closed account keeps its Discord ID and name so
+	// audit history stays readable, but has no credentials, no Police ID and can neither sign in nor hold a session.
+	DeactivatedAt *time.Time `bson:"deactivated_at,omitempty"`
+	CreatedAt     time.Time  `bson:"created_at"`
+	UpdatedAt     time.Time  `bson:"updated_at"`
 }
+
+// Active reports whether the account can sign in.
+func (u User) Active() bool { return u.DeactivatedAt == nil }
 
 type RolePermissions struct {
 	Role        Role      `bson:"_id"`

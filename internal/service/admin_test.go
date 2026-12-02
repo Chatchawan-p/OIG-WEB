@@ -110,3 +110,84 @@ func TestCatalogWriteRestrictionAtServiceBoundary(t *testing.T) {
 		t.Fatalf("CreateRule() error = %v", err)
 	}
 }
+
+func TestOwnerClosesAndReopensAccounts(t *testing.T) {
+	ctx := context.Background()
+	store := memory.New()
+	owner := ownerUser()
+	otherOwner := model.User{UserID: "usr_owner2", Role: model.RoleOwner}
+	admin := model.User{UserID: "usr_admin", DiscordID: "100000000000000001", DisplayName: "Admin A", PoliceID: "0012", PasswordHash: []byte("hash"), Passkey: []byte("key"), PasskeyIDHash: "kid", Role: model.RoleAdmin, TokenVersion: 4}
+	screener := model.User{UserID: "usr_screener", Role: model.RoleScreener}
+	store.SeedUsers(owner, otherOwner, admin, screener)
+	service := NewAdminService(store, authz.New(), fixedTime)
+
+	// Only an Owner can close an account, never an Owner's, never one's own.
+	for _, actor := range []model.User{admin, screener} {
+		if err := service.DeactivateUser(ctx, actor, screener.UserID); !errors.Is(err, apperror.ErrForbidden) {
+			t.Fatalf("%s closed an account: %v", actor.Role, err)
+		}
+	}
+	for _, target := range []string{owner.UserID, otherOwner.UserID} {
+		if err := service.DeactivateUser(ctx, owner, target); !errors.Is(err, apperror.ErrForbidden) {
+			t.Fatalf("an Owner account %s was closable: %v", target, err)
+		}
+	}
+	if err := service.DeactivateUser(ctx, owner, "usr_missing"); !errors.Is(err, apperror.ErrNotFound) {
+		t.Fatalf("unknown account returned %v", err)
+	}
+
+	if err := service.DeactivateUser(ctx, owner, admin.UserID); err != nil {
+		t.Fatal(err)
+	}
+	closed, _ := store.FindUserByID(ctx, admin.UserID)
+	if closed.Active() || closed.PoliceID != "" || closed.PasswordHash != nil || closed.Passkey != nil || closed.PasskeyIDHash != "" ||
+		closed.TokenVersion != 5 || closed.DiscordID != admin.DiscordID || closed.DisplayName != "Admin A" {
+		t.Fatalf("closed account = %+v", closed)
+	}
+	if _, err := store.FindUserByPoliceID(ctx, "0012"); !errors.Is(err, apperror.ErrNotFound) {
+		t.Fatalf("the closed account can still be found by Police ID: %v", err)
+	}
+	if last := store.Audits[len(store.Audits)-1]; last.Action != "user.deactivated" || last.ActorID != owner.UserID || last.ResourceID != admin.UserID {
+		t.Fatalf("close audit = %+v", last)
+	}
+	// Closing twice, changing the role or renaming a closed account all report it as gone.
+	if err := service.DeactivateUser(ctx, owner, admin.UserID); !errors.Is(err, apperror.ErrNotFound) {
+		t.Fatalf("closing twice returned %v", err)
+	}
+	if _, err := service.UpdateUserRole(ctx, owner, admin.UserID, "Guest"); !errors.Is(err, apperror.ErrNotFound) {
+		t.Fatalf("role change on a closed account returned %v", err)
+	}
+	if _, err := service.RenameUser(ctx, owner, admin.UserID, "X"); !errors.Is(err, apperror.ErrNotFound) {
+		t.Fatalf("rename of a closed account returned %v", err)
+	}
+
+	// Adding the same Discord ID opens the same account again (Owner only), without credentials.
+	command := CreateUserCommand{DiscordID: admin.DiscordID, Role: "Screener"}
+	if _, err := service.CreateUser(ctx, model.User{UserID: "usr_adm2", Role: model.RoleAdmin}, CreateUserCommand{DiscordID: admin.DiscordID, Role: "Guest"}); !errors.Is(err, apperror.ErrConflict) {
+		t.Fatalf("an Admin opened a closed account: %v", err)
+	}
+	reopened, err := service.CreateUser(ctx, owner, command)
+	if err != nil || reopened.UserID != admin.UserID || !reopened.Active() || reopened.Role != model.RoleScreener || reopened.DisplayName != "Admin A" || reopened.PoliceID != "" || reopened.TokenVersion != 6 {
+		t.Fatalf("reopened account = %+v, %v", reopened, err)
+	}
+	if last := store.Audits[len(store.Audits)-1]; last.Action != "user.reactivated" || last.ResourceID != admin.UserID {
+		t.Fatalf("reopen audit = %+v", last)
+	}
+	// An active account cannot be "reopened", and the explicit reopen defaults to Guest.
+	if _, err := service.ReactivateUser(ctx, owner, admin.UserID, ""); !errors.Is(err, apperror.ErrConflict) {
+		t.Fatalf("reopening an active account returned %v", err)
+	}
+	if err := service.DeactivateUser(ctx, owner, admin.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.ReactivateUser(ctx, model.User{UserID: "usr_adm2", Role: model.RoleAdmin}, admin.UserID, ""); !errors.Is(err, apperror.ErrForbidden) {
+		t.Fatalf("an Admin reopened an account: %v", err)
+	}
+	if _, err := service.ReactivateUser(ctx, owner, admin.UserID, "Owner"); err == nil {
+		t.Fatal("an account was reopened as Owner")
+	}
+	back, err := service.ReactivateUser(ctx, owner, admin.UserID, "")
+	if err != nil || back.Role != model.RoleGuest || !back.Active() {
+		t.Fatalf("default reopen = %+v, %v", back, err)
+	}
+}

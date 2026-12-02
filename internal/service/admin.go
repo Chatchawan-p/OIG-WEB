@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -161,6 +162,9 @@ func (s *AdminService) UpdateUserRole(ctx context.Context, actor model.User, tar
 	if err != nil {
 		return model.User{}, err
 	}
+	if !target.Active() {
+		return model.User{}, apperror.ErrNotFound
+	}
 	if !s.policy.CanChangeRole(actor, target, role) {
 		return model.User{}, apperror.ErrForbidden
 	}
@@ -185,14 +189,86 @@ func (s *AdminService) RenameUser(ctx context.Context, actor model.User, targetI
 		return model.User{}, &apperror.ValidationError{Details: []apperror.FieldError{{Field: "name", Message: "must contain 1 to 100 characters"}}}
 	}
 	target, err := s.users.FindUserByID(ctx, targetID)
-	if err != nil || target.DisplayName == name {
+	if err != nil {
 		return target, err
+	}
+	if !target.Active() {
+		return model.User{}, apperror.ErrNotFound
+	}
+	if target.DisplayName == name {
+		return target, nil
 	}
 	audit, err := newAudit(actor, "user.name_changed", "user", targetID, fmt.Sprintf("เปลี่ยนชื่อบัญชีจาก %q เป็น %q", target.DisplayName, name), s.now())
 	if err != nil {
 		return model.User{}, err
 	}
 	return s.users.RenameUserWithAudit(ctx, target, name, audit)
+}
+
+// DeactivateUser closes an account (Owner only). The account disappears from sign-in at once: its Police ID and
+// credentials are removed and every open session is revoked. The record, its Discord ID and its name stay so
+// audit history remains readable, and the same Discord ID can be added again later to open it again.
+// Owners can never be closed here (as with role changes), and nobody can close their own account.
+func (s *AdminService) DeactivateUser(ctx context.Context, actor model.User, targetID string) error {
+	if actor.Role != model.RoleOwner {
+		return apperror.ErrForbidden
+	}
+	target, err := s.users.FindUserByID(ctx, targetID)
+	if err != nil {
+		return err
+	}
+	if !target.Active() {
+		return apperror.ErrNotFound
+	}
+	if target.UserID == actor.UserID || target.Role == model.RoleOwner {
+		return apperror.ErrForbidden
+	}
+	now := s.now().UTC()
+	description := fmt.Sprintf("ปิดบัญชี %s (%s) ยศ %s", target.DisplayName, target.DiscordID, target.Role)
+	if target.PoliceID != "" {
+		description += fmt.Sprintf(" และถอน Police ID %s กับข้อมูลเข้าสู่ระบบ", target.PoliceID)
+	}
+	audit, err := newAudit(actor, "user.deactivated", "user", target.UserID, description, now)
+	if err != nil {
+		return err
+	}
+	return s.users.DeactivateUserWithAudit(ctx, target, now, audit)
+}
+
+// ReactivateUser opens a closed account again (Owner only) with the given role, Guest when empty. It starts
+// without a Police ID, password or Passkey; an Owner links the Police ID again.
+func (s *AdminService) ReactivateUser(ctx context.Context, actor model.User, targetID, roleValue string) (model.User, error) {
+	if actor.Role != model.RoleOwner {
+		return model.User{}, apperror.ErrForbidden
+	}
+	role := model.RoleGuest
+	if strings.TrimSpace(roleValue) != "" {
+		parsed, ok := parseRole(roleValue)
+		if !ok || !s.policy.CanChangeRole(actor, model.User{Role: model.RoleGuest}, parsed) {
+			return model.User{}, &apperror.ValidationError{Details: []apperror.FieldError{{Field: "role", Message: "must be Screener, Admin, or Guest"}}}
+		}
+		role = parsed
+	}
+	target, err := s.users.FindUserByID(ctx, targetID)
+	if err != nil {
+		return model.User{}, err
+	}
+	if target.Active() {
+		return model.User{}, apperror.ErrConflict
+	}
+	return s.reactivate(ctx, actor, target, repository.UserReactivation{Role: role})
+}
+
+func (s *AdminService) reactivate(ctx context.Context, actor model.User, target model.User, change repository.UserReactivation) (model.User, error) {
+	if actor.Role != model.RoleOwner {
+		return model.User{}, apperror.ErrForbidden
+	}
+	now := s.now().UTC()
+	audit, err := newAudit(actor, "user.reactivated", "user", target.UserID, fmt.Sprintf("เปิดบัญชี %s (%s) กลับมาเป็น %s", target.DisplayName, target.DiscordID, change.Role), now)
+	if err != nil {
+		return model.User{}, err
+	}
+	return s.users.ReactivateUserWithAudit(ctx, target.UserID, change, now, audit)
 }
 
 func (s *AdminService) ListAuditLogs(ctx context.Context, actor model.User, filter repository.AuditFilter) ([]model.AuditLog, int64, error) {
@@ -284,6 +360,16 @@ func (s *AdminService) CreateUser(ctx context.Context, actor model.User, command
 		return model.User{}, apperror.ErrForbidden
 	}
 	managedName := displayName != ""
+	// Adding a Discord ID that belongs to a closed account opens that account again (same stable user ID, so its
+	// audit history stays attached) instead of failing on the unique Discord ID.
+	if existing, err := s.users.FindUserByDiscordID(ctx, discordID); err == nil && !existing.Active() {
+		if actor.Role != model.RoleOwner {
+			return model.User{}, apperror.ErrConflict // only an Owner can open a closed account
+		}
+		return s.reactivate(ctx, actor, existing, repository.UserReactivation{Role: role, DisplayName: displayName, DisplayNameManaged: managedName, PoliceID: policeID})
+	} else if err != nil && !errors.Is(err, apperror.ErrNotFound) {
+		return model.User{}, err
+	}
 	if !managedName {
 		displayName = placeholderNamePrefix + discordID
 	}

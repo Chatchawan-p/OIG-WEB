@@ -193,3 +193,69 @@ test('a duplicate Police ID keeps the add-user form open with an error', async (
     assert.deepEqual(messages, ['Discord ID หรือ Police ID นี้ถูกใช้แล้ว']);
     assert.equal(fields['#new-user-police-id'].value, '0012');
 });
+
+test('the Owner can close an eligible account and reopen a closed one; closed accounts leave the main table', async () => {
+    const requests = [];
+    const refreshed = [];
+    const table = {};
+    const closedBox = { classList: { toggle() {} } };
+    const closedList = {};
+    const users = [
+        { id: 'usr_owner', discordId: '100000000000000001', name: 'The Owner', role: 'Owner' },
+        { id: 'usr_other_owner', discordId: '100000000000000002', name: 'Other Owner', role: 'Owner' },
+        { id: 'usr_admin', discordId: '100000000000000003', name: 'Admin A', role: 'Admin' },
+        { id: 'usr_gone', discordId: '100000000000000004', name: 'Gone G', role: 'Guest', deactivatedAt: '2026-10-01T00:00:00Z' }
+    ];
+    const elements = { usersListTable: table, 'closed-users': closedBox, 'closed-users-list': closedList, 'closed-users-count': {} };
+    const context = createContext({
+        toast: { success() {}, error() {}, warning() {}, info() {} },
+        currentUser: { id: 'usr_owner', role: 'Owner' },
+        OIG_CACHE: { users },
+        document: { getElementById: id => elements[id] || { classList: { toggle() {} } } },
+        escapeHtml: value => String(value ?? ''),
+        formatShortDateTime: value => String(value),
+        api: async (path, request) => { requests.push([path, request && JSON.parse(JSON.stringify(request))]); return {}; },
+        invalidateCache() {},
+        loadRoles: async force => refreshed.push(['users', force]),
+        loadAuditLogs: async force => refreshed.push(['auditLogs', force]),
+        Swal: {
+            fire: async options => ({ isConfirmed: Boolean(await options.preConfirm()) }),
+            showValidationMessage: message => assert.fail(message)
+        }
+    });
+    runInContext(newUserScript, context);
+    context.renderRoles(users);
+
+    // Only the other, non-Owner, active account gets a close button; the closed one is listed separately.
+    assert.deepEqual([...table.innerHTML.matchAll(/data-close-user="([^"]+)"/g)].map(m => m[1]), ['usr_admin']);
+    assert.doesNotMatch(table.innerHTML, /Gone G/);
+    assert.match(closedList.innerHTML, /data-reopen-user="usr_gone"/);
+
+    await table.onclick({ target: { closest: selector => selector.includes('data-close-user') ? { dataset: { closeUser: 'usr_admin' } } : null } });
+    await closedList.onclick({ target: { closest: selector => selector.includes('data-reopen-user') ? { dataset: { reopenUser: 'usr_gone' } } : null } });
+
+    assert.deepEqual(requests, [['/users/usr_admin/deactivate', { method: 'POST' }], ['/users/usr_gone/reactivate', { method: 'POST' }]]);
+    assert.deepEqual(JSON.parse(JSON.stringify(refreshed)), [['users', true], ['auditLogs', true], ['users', true], ['auditLogs', true]]);
+});
+
+test('a non-Owner never sees the close or reopen controls', () => {
+    const table = {};
+    const closedBox = { hidden: null };
+    closedBox.classList = { toggle(name, on) { closedBox.hidden = on; } };
+    const users = [
+        { id: 'usr_admin', discordId: '1', name: 'Admin A', role: 'Admin' },
+        { id: 'usr_gone', discordId: '2', name: 'Gone', role: 'Guest', deactivatedAt: '2026-10-01T00:00:00Z' }
+    ];
+    const elements = { usersListTable: table, 'closed-users': closedBox, 'closed-users-list': {}, 'closed-users-count': {} };
+    const context = createContext({
+        currentUser: { id: 'usr_x', role: 'Admin' },
+        OIG_CACHE: { users },
+        document: { getElementById: id => elements[id] || { classList: { toggle() {} } } },
+        escapeHtml: value => String(value ?? ''),
+        formatShortDateTime: value => String(value)
+    });
+    runInContext(newUserScript, context);
+    context.renderRoles(users);
+    assert.doesNotMatch(table.innerHTML, /data-close-user/);
+    assert.equal(closedBox.hidden, true);
+});

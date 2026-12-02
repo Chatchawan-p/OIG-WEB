@@ -94,6 +94,10 @@ func (s *AuthService) Callback(ctx context.Context, code string) (AuthResult, er
 	if err != nil {
 		return AuthResult{}, err
 	}
+	// A closed account is treated like an unknown one.
+	if !user.Active() {
+		return AuthResult{}, apperror.ErrForbidden
+	}
 	user = s.syncProfile(ctx, user, identity)
 	return s.issue(user)
 }
@@ -162,7 +166,7 @@ func (s *AuthService) Authenticate(ctx context.Context, rawToken string) (model.
 	}
 	// The role is read from the stored user, so a role change applies on the next request without ending the
 	// session. Only an explicit revocation (logout, password or Police ID change) bumps the token version.
-	if user.TokenVersion != claims.TokenVersion {
+	if user.TokenVersion != claims.TokenVersion || !user.Active() {
 		return model.User{}, apperror.ErrUnauthorized
 	}
 	return user, nil

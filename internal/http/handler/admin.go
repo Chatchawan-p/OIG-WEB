@@ -126,7 +126,7 @@ func (h *AdminHandler) ListUsers(c *gin.Context) {
 
 // CreateUser godoc
 // @Summary Add a user by Discord ID with a role (Owner/Screener, same hierarchy as role changes)
-// @Description Owners may link a unique Police ID as part of account creation. Discord is available for initial sign-in. When no name is given a placeholder is used until the first login.
+// @Description Owners may link a unique Police ID as part of account creation. Discord is available for initial sign-in. When no name is given a placeholder is used until the first login. Adding the Discord ID of a closed account opens that account again (Owner only; anyone else gets 409).
 // @Tags Users
 // @Security BearerAuth
 // @Accept json
@@ -176,6 +176,52 @@ func (h *AdminHandler) UpdateUserRole(c *gin.Context) {
 		return
 	}
 	response.Success(c, http.StatusOK, "update user role successfully", dto.UserFromModel(user))
+}
+
+// DeactivateUser godoc
+// @Summary Close a user's account (Owner only)
+// @Description The account can no longer sign in: its Police ID and credentials are removed and every open session is revoked. The record, Discord ID and name stay so audit entries keep their names. Owners and your own account cannot be closed. Adding the same Discord ID again, or calling reactivate, opens it again.
+// @Tags Users
+// @Security BearerAuth
+// @Produce json
+// @Param id path string true "Stable user ID"
+// @Success 200 {object} response.Envelope
+// @Failure 401,403,404,409 {object} response.Envelope
+// @Router /api/v1/users/{id}/deactivate [post]
+func (h *AdminHandler) DeactivateUser(c *gin.Context) {
+	if err := h.service.DeactivateUser(c.Request.Context(), appmiddleware.MustActor(c), c.Param("id")); err != nil {
+		response.FromError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "user deactivated", nil)
+}
+
+// ReactivateUser godoc
+// @Summary Open a closed account again (Owner only)
+// @Description Reopens the account with the given role (Guest when omitted). It starts without a Police ID, password or Passkey.
+// @Tags Users
+// @Security BearerAuth
+// @Accept json
+// @Produce json
+// @Param id path string true "Stable user ID"
+// @Param request body dto.ReactivateUserRequest false "Role to give the reopened account"
+// @Success 200 {object} response.Envelope{data=dto.User}
+// @Failure 400,401,403,404,409 {object} response.Envelope
+// @Router /api/v1/users/{id}/reactivate [post]
+func (h *AdminHandler) ReactivateUser(c *gin.Context) {
+	var request dto.ReactivateUserRequest
+	if c.Request.ContentLength != 0 {
+		if err := c.ShouldBindJSON(&request); err != nil {
+			response.FromError(c, validationError("body", "must be valid JSON"))
+			return
+		}
+	}
+	user, err := h.service.ReactivateUser(c.Request.Context(), appmiddleware.MustActor(c), c.Param("id"), request.Role)
+	if err != nil {
+		response.FromError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "user reactivated", dto.UserFromModel(user))
 }
 
 // RenameUser godoc

@@ -555,6 +555,15 @@ definitions:
         example: "1234"
         type: string
     type: object
+  dto.ReactivateUserRequest:
+    properties:
+      role:
+        enum:
+        - Screener
+        - Admin
+        - Guest
+        type: string
+    type: object
   dto.RenameUserRequest:
     properties:
       name:
@@ -696,6 +705,10 @@ definitions:
       avatar:
         type: string
       createdAt:
+        type: string
+      deactivatedAt:
+        description: DeactivatedAt is set for a closed account. Closed accounts stay
+          in the list so audit entries keep their names.
         type: string
       discordId:
         type: string
@@ -2203,7 +2216,8 @@ paths:
       - application/json
       description: Owners may link a unique Police ID as part of account creation.
         Discord is available for initial sign-in. When no name is given a placeholder
-        is used until the first login.
+        is used until the first login. Adding the Discord ID of a closed account opens
+        that account again (Owner only; anyone else gets 409).
       parameters:
       - description: Discord ID, role, and optional name and Police ID
         in: body
@@ -2239,6 +2253,47 @@ paths:
       - BearerAuth: []
       summary: Add a user by Discord ID with a role (Owner/Screener, same hierarchy
         as role changes)
+      tags:
+      - Users
+  /api/v1/users/{id}/deactivate:
+    post:
+      description: 'The account can no longer sign in: its Police ID and credentials
+        are removed and every open session is revoked. The record, Discord ID and
+        name stay so audit entries keep their names. Owners and your own account cannot
+        be closed. Adding the same Discord ID again, or calling reactivate, opens
+        it again.'
+      parameters:
+      - description: Stable user ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Close a user's account (Owner only)
       tags:
       - Users
   /api/v1/users/{id}/name:
@@ -2351,6 +2406,60 @@ paths:
       summary: Link a Police ID to a user account
       tags:
       - Authentication
+  /api/v1/users/{id}/reactivate:
+    post:
+      consumes:
+      - application/json
+      description: Reopens the account with the given role (Guest when omitted). It
+        starts without a Police ID, password or Passkey.
+      parameters:
+      - description: Stable user ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Role to give the reopened account
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/dto.ReactivateUserRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.User'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Open a closed account again (Owner only)
+      tags:
+      - Users
   /api/v1/users/{id}/role:
     patch:
       consumes:

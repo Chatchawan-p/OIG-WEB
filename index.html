@@ -164,6 +164,8 @@
             .users-table td::before { content: attr(data-label); display: block; font-family: 'Prompt', sans-serif; margin-bottom: .2rem; font-size: .75rem; font-weight: 700; color: #64748b; }
             .users-table td[data-label="Discord ID"] { grid-column: 1 / -1; }
             .users-table td[data-label="ชื่อบัญชี"] { grid-column: 1 / -1; font-size: 1rem; }
+            .users-table td[data-label="จัดการ"] { grid-column: 1 / -1; }
+            .users-table td[data-label="จัดการ"]::before { display: none; }
         }
         .evidence-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .25rem; padding: 1.25rem 1rem; border: 2px dashed #cbd5e1; border-radius: .9rem; background: #f8fafc; color: #475569; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
         .evidence-drop:hover, .evidence-drop.is-over, .evidence-drop:focus-within { border-color: #D4AF37; background: #fffbeb; }
@@ -886,11 +888,17 @@
                                     <th class="p-2.5">ชื่อบัญชี</th>
                                     <th class="p-2.5">ยศในระบบ</th>
                                     <th id="users-police-id-heading" class="hidden p-2.5">Police ID</th>
+                                    <th id="users-actions-heading" class="hidden p-2.5"><span class="sr-only">จัดการ</span></th>
                                 </tr>
                             </thead>
                             <tbody id="usersListTable" class="divide-y divide-slate-100"></tbody>
                         </table>
                     </div>
+                    <details id="closed-users" class="mt-4 hidden rounded-xl border border-slate-200 bg-slate-50">
+                        <summary class="cursor-pointer select-none px-4 py-3 text-sm font-bold text-slate-600"><i class="fa-solid fa-box-archive mr-2" aria-hidden="true"></i>บัญชีที่ปิดแล้ว <span id="closed-users-count" class="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-xs"></span></summary>
+                        <p class="px-4 pb-2 text-xs text-slate-500">เข้าสู่ระบบไม่ได้ แต่ยังเก็บชื่อไว้ให้ประวัติการทำงานอ่านออก เปิดบัญชีอีกครั้ง หรือเพิ่มด้วย Discord ID เดิม ก็ได้บัญชีเดิมกลับมา</p>
+                        <ul id="closed-users-list" class="divide-y divide-slate-200 px-4 pb-2 text-sm"></ul>
+                    </details>
                 </div>
 
                 <!-- Penalty Types Management -->
@@ -5143,11 +5151,14 @@
         }
     }
 
-    function renderRoles(list) {
+    function renderRoles(all) {
         const t = document.getElementById('usersListTable');
         if (!t) return;
+        const list = all.filter(u => !isClosedUser(u));
         const canManageAccount = currentUser?.role === 'Owner';
         document.getElementById('users-police-id-heading').classList.toggle('hidden', !canManageAccount);
+        document.getElementById('users-actions-heading').classList.toggle('hidden', !canManageAccount);
+        renderClosedUsers(all.filter(isClosedUser));
         document.getElementById('users-edit-hint')?.classList.toggle('hidden', !canManageAccount && !list.some(u => availableUserRoles(u).length));
         t.onclick = event => {
             const policeIdButton = event.target.closest('button[data-police-id-user]');
@@ -5156,6 +5167,8 @@
             if (nameButton) return updateUserName(nameButton.dataset.nameUser);
             const roleButton = event.target.closest('button[data-role-user]');
             if (roleButton) return updateRole(roleButton.dataset.roleUser);
+            const closeButton = event.target.closest('button[data-close-user]');
+            if (closeButton) return closeUserAccount(closeButton.dataset.closeUser);
         };
         t.innerHTML = list.length
             ? list.map(u => `
@@ -5170,8 +5183,88 @@
                             : `<span class="user-role-chip" data-role="${escapeHtml(u.role)}"${u.role === 'Owner' ? ' title="ยศ Owner ถูกล็อก"' : ''}>${u.role === 'Owner' ? '<i class="fa-solid fa-lock text-[11px]" aria-hidden="true"></i><span class="sr-only">ยศถูกล็อก </span>' : ''}${escapeHtml(u.role)}</span>`}
                     </td>
                     ${canManageAccount ? `<td data-label="Police ID" class="p-2.5 whitespace-nowrap"><button type="button" class="user-pid-chip${u.policeId ? '' : ' unbound'}" data-police-id-user="${escapeHtml(u.id)}" aria-label="ตั้งค่า Police ID ของ ${escapeHtml(u.name)}" title="คลิกเพื่อตั้งค่า Police ID">${escapeHtml(u.policeId || 'ผูก Police ID')}</button></td>` : ''}
+                    ${canManageAccount ? `<td data-label="จัดการ" class="p-2.5 whitespace-nowrap text-right">${canCloseUser(u) ? `<button type="button" data-close-user="${escapeHtml(u.id)}" class="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50" aria-label="ปิดบัญชี ${escapeHtml(u.name)}" title="ปิดบัญชีนี้ (เก็บประวัติไว้)"><i class="fa-solid fa-user-slash mr-1" aria-hidden="true"></i>ปิดบัญชี</button>` : ''}</td>` : ''}
                 </tr>`).join('')
-            : `<tr><td colspan="${canManageAccount ? 4 : 3}" class="p-4 text-center text-xs text-slate-400">ไม่พบข้อมูลผู้ใช้งาน</td></tr>`;
+            : `<tr><td colspan="${canManageAccount ? 5 : 3}" class="p-4 text-center text-xs text-slate-400">ไม่พบข้อมูลผู้ใช้งาน</td></tr>`;
+    }
+
+    // Closed accounts stay in the data (audit entries need their names) but are not part of the main table.
+    const isClosedUser = u => !!u.deactivatedAt;
+    const canCloseUser = u => currentUser?.role === 'Owner' && u.id !== currentUser.id && u.role !== 'Owner' && !isClosedUser(u);
+
+    function renderClosedUsers(closed) {
+        const box = document.getElementById('closed-users');
+        const owner = currentUser?.role === 'Owner';
+        box.classList.toggle('hidden', !owner || !closed.length);
+        document.getElementById('closed-users-count').textContent = closed.length;
+        const listEl = document.getElementById('closed-users-list');
+        listEl.onclick = event => {
+            const button = event.target.closest('button[data-reopen-user]');
+            if (button) return reopenUserAccount(button.dataset.reopenUser);
+        };
+        listEl.innerHTML = closed.map(u => `<li class="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span class="min-w-0"><span class="block font-bold text-navy">${escapeHtml(u.name || u.discordId)}</span><span class="block font-mono text-xs text-slate-500">${escapeHtml(u.discordId)} · ปิดเมื่อ ${escapeHtml(formatShortDateTime(u.deactivatedAt))}</span></span>
+            <button type="button" data-reopen-user="${escapeHtml(u.id)}" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-navy hover:bg-slate-100" aria-label="เปิดบัญชี ${escapeHtml(u.name)} อีกครั้ง"><i class="fa-solid fa-rotate-left mr-1" aria-hidden="true"></i>เปิดบัญชีอีกครั้ง</button>
+        </li>`).join('');
+    }
+
+    async function afterUserAccountChange() {
+        invalidateCache('users');
+        invalidateCache('auditLogs');
+        await loadRoles(true);
+        loadAuditLogs(true);
+    }
+
+    async function closeUserAccount(userId) {
+        const user = (OIG_CACHE.users || []).find(item => item.id === userId);
+        if (!user || !canCloseUser(user)) return;
+        const result = await Swal.fire({
+            ...userSettingsDialog,
+            icon: 'warning',
+            titleText: `ปิดบัญชี ${user.name}?`,
+            html: `<div class="space-y-2 text-left text-sm text-slate-600">
+                <p>บัญชีนี้จะ <b>เข้าสู่ระบบไม่ได้ทันที</b> รวมถึงเซสชันที่เปิดค้างอยู่ และจะถอน Police ID กับรหัสผ่าน/Passkey ออก</p>
+                <p>ชื่อและประวัติการทำงานของบัญชียังอยู่ครบ ถ้าต้องการให้กลับมา เปิดบัญชีอีกครั้งได้จากรายการ “บัญชีที่ปิดแล้ว”</p>
+            </div>`,
+            confirmButtonText: 'ปิดบัญชี',
+            customClass: { popup: 'user-settings-dialog', confirmButton: 'user-settings-confirm', cancelButton: 'user-settings-cancel' },
+            preConfirm: async () => {
+                try {
+                    return await api(`/users/${encodeURIComponent(userId)}/deactivate`, { method: 'POST' });
+                } catch (err) {
+                    Swal.showValidationMessage(err.status === 403 ? 'ปิดบัญชีนี้ไม่ได้' : err.status === 404 ? 'บัญชีนี้ถูกปิดไปแล้ว กรุณาโหลดรายการใหม่' : 'ปิดบัญชีไม่สำเร็จ กรุณาลองอีกครั้ง');
+                    return false;
+                }
+            }
+        });
+        if (!result.isConfirmed) return;
+        await afterUserAccountChange();
+        toast.success('ปิดบัญชีแล้ว', `${user.name} เข้าสู่ระบบไม่ได้แล้ว`);
+    }
+
+    async function reopenUserAccount(userId) {
+        const user = (OIG_CACHE.users || []).find(item => item.id === userId);
+        if (!user || currentUser?.role !== 'Owner') return;
+        const result = await Swal.fire({
+            ...userSettingsDialog,
+            titleText: `เปิดบัญชี ${user.name} อีกครั้ง?`,
+            html: `<div class="space-y-2 text-left text-sm text-slate-600">
+                <p>บัญชีจะกลับมาเป็นยศ <b>Guest</b> (ยังไม่มีสิทธิ์ใช้งาน) ปรับยศได้ทีหลัง</p>
+                <p>รหัสผ่าน Passkey และ Police ID เดิมจะไม่กลับมา ต้องผูก Police ID ใหม่</p>
+            </div>`,
+            confirmButtonText: 'เปิดบัญชี',
+            preConfirm: async () => {
+                try {
+                    return await api(`/users/${encodeURIComponent(userId)}/reactivate`, { method: 'POST' });
+                } catch (err) {
+                    Swal.showValidationMessage(err.status === 409 ? 'บัญชีนี้เปิดอยู่แล้ว กรุณาโหลดรายการใหม่' : 'เปิดบัญชีไม่สำเร็จ กรุณาลองอีกครั้ง');
+                    return false;
+                }
+            }
+        });
+        if (!result.isConfirmed) return;
+        await afterUserAccountChange();
+        toast.success('เปิดบัญชีแล้ว', `${user.name} กลับมาเป็น Guest`);
     }
 
     const userRoleLabels = {
@@ -5416,7 +5509,7 @@
         const actorLabel = id => {
             const u = actors[id];
             return u
-                ? `<span class="block font-bold text-navy font-sans">${escapeHtml(u.name || u.discordId)}</span><span class="block text-xs text-slate-500">${escapeHtml(u.discordId)}</span>`
+                ? `<span class="block font-bold text-navy font-sans">${escapeHtml(u.name || u.discordId)}${isClosedUser(u) ? ' <span class="ml-1 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">ปิดบัญชีแล้ว</span>' : ''}</span><span class="block text-xs text-slate-500">${escapeHtml(u.discordId)}</span>`
                 : `<span class="block text-xs text-slate-500" title="บัญชีนี้ไม่อยู่ในรายชื่อผู้ใช้แล้ว">${escapeHtml(id)}</span>`;
         };
 

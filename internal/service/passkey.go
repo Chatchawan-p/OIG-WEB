@@ -87,8 +87,14 @@ func (s *PasskeyService) SetPoliceID(ctx context.Context, actor model.User, targ
 		return invalidPoliceID()
 	}
 	target, err := s.users.FindUserByID(ctx, targetID)
-	if err != nil || policeID == target.PoliceID {
+	if err != nil {
 		return err
+	}
+	if !target.Active() {
+		return apperror.ErrNotFound
+	}
+	if policeID == target.PoliceID {
+		return nil
 	}
 	audit, err := newAudit(actor, "user.police_id_changed", "user", target.UserID, "เปลี่ยน Police ID สำหรับเข้าสู่ระบบ", s.auth.now())
 	if err != nil {

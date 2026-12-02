@@ -180,6 +180,10 @@ Added at the project owner's request; the legacy Apps Script source is unavailab
 - Member writes do not validate against these lists, so legacy free-text values (for example `ผู้บัญชาการตำรวจ`) remain valid and are kept when a member is edited.
 - **Assumption (owner request):** a newly registered member's generation (รุ่น) is at most three digits and the Police ID is exactly six digits. Imported members keep their shorter legacy values and remain editable, so the rule applies to registration only.
 
+## Closing user accounts (decision)
+
+The Owner asked for a way to remove people who should no longer have access. Accounts are **closed, not deleted** (`deactivated_at`): audit records reference users by ID and must keep showing names. Closing is Owner-only, ends sign-in and existing sessions (token version bump), and clears the Police ID, password hash and Passkey so the Police ID can be assigned to someone else. The Discord ID, display name and record stay. Owner accounts and the caller's own account cannot be closed. Re-adding the same Discord ID, or the explicit reactivate action, reopens the same record as Guest by default (credentials are never restored); only an Owner may reopen via the add-user form, other roles get a conflict. Closed accounts are still returned by `GET /users` with `deactivatedAt` so the UI can list them separately. Closing and reopening each write an audit record (`user.deactivated`, `user.reactivated`). Assumption: legacy had no such concept, so this is a new rule rather than a migrated one.
+
 ## Audit log retention (decision)
 
 The Owner chose to expire audit logs after 365 days (`AUDIT_RETENTION_DAYS`, MongoDB TTL index on `created_at`) to bound storage, instead of the earlier "retain forever" assumption. This is a deliberate exception to treating audit records as permanent: older who-did-what history, including imported legacy audit entries, cannot be recovered after expiry. Setting `AUDIT_RETENTION_DAYS=0` restores indefinite retention and drops the TTL index on the next start.

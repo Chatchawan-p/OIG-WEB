@@ -697,3 +697,55 @@ func TestMemberListFiltersByUnitAcrossLegacySpellings(t *testing.T) {
 		t.Fatalf("unit filter returned the wrong members: %s", body)
 	}
 }
+
+func TestClosingAnAccountEndsItsSessionAndKeepsItListed(t *testing.T) {
+	engine, ownerToken, store := buildAPITestFixture(t, model.RoleOwner)
+	admin := model.User{UserID: "usr_admin", DiscordID: "100000000000000001", DisplayName: "Admin A", Role: model.RoleAdmin}
+	other := model.User{UserID: "usr_other", DiscordID: "100000000000000002", DisplayName: "Admin B", Role: model.RoleAdmin}
+	store.SeedUsers(admin, other)
+	adminToken := apiTestToken(t, admin)
+
+	if got := doJSON(engine, http.MethodGet, "/api/v1/users", adminToken, "").Code; got != http.StatusOK {
+		t.Fatalf("admin list status = %d", got)
+	}
+	// Only an Owner can close an account; the Admin's own request is refused.
+	if got := doJSON(engine, http.MethodPost, "/api/v1/users/usr_other/deactivate", adminToken, "").Code; got != http.StatusForbidden {
+		t.Fatalf("admin close status = %d, want 403", got)
+	}
+	if got := doJSON(engine, http.MethodPost, "/api/v1/users/usr_test/deactivate", ownerToken, "").Code; got != http.StatusForbidden {
+		t.Fatalf("closing one's own Owner account = %d, want 403", got)
+	}
+	if got := doJSON(engine, http.MethodPost, "/api/v1/users/usr_missing/deactivate", ownerToken, "").Code; got != http.StatusNotFound {
+		t.Fatalf("unknown account status = %d, want 404", got)
+	}
+	if got := doJSON(engine, http.MethodPost, "/api/v1/users/usr_admin/deactivate", ownerToken, "").Code; got != http.StatusOK {
+		t.Fatalf("owner close status = %d, want 200", got)
+	}
+
+	// The closed account's token stops working at once, but the account stays in the list, marked closed.
+	if got := doJSON(engine, http.MethodGet, "/api/v1/users", adminToken, "").Code; got != http.StatusUnauthorized {
+		t.Fatalf("closed account token status = %d, want 401", got)
+	}
+	listing := doJSON(engine, http.MethodGet, "/api/v1/users", ownerToken, "").Body.String()
+	if !strings.Contains(listing, `"id":"usr_admin"`) || !strings.Contains(listing, `"deactivatedAt"`) || strings.Count(listing, `"deactivatedAt"`) != 1 {
+		t.Fatalf("listing = %s", listing)
+	}
+	audit := doJSON(engine, http.MethodGet, "/api/v1/audit-logs?page=1&limit=10", ownerToken, "").Body.String()
+	if !strings.Contains(audit, "user.deactivated") {
+		t.Fatalf("missing close audit: %s", audit)
+	}
+
+	// Reopen: default role Guest, then a second reopen conflicts; adding the Discord ID again also works for a closed one.
+	reopened := doJSON(engine, http.MethodPost, "/api/v1/users/usr_admin/reactivate", ownerToken, "")
+	if reopened.Code != http.StatusOK || !strings.Contains(reopened.Body.String(), `"role":"Guest"`) || strings.Contains(reopened.Body.String(), "deactivatedAt") {
+		t.Fatalf("reopen = %d %s", reopened.Code, reopened.Body.String())
+	}
+	if got := doJSON(engine, http.MethodPost, "/api/v1/users/usr_admin/reactivate", ownerToken, `{"role":"Admin"}`).Code; got != http.StatusConflict {
+		t.Fatalf("second reopen status = %d, want 409", got)
+	}
+	doJSON(engine, http.MethodPost, "/api/v1/users/usr_other/deactivate", ownerToken, "")
+	again := doJSON(engine, http.MethodPost, "/api/v1/users", ownerToken, `{"discordId":"100000000000000002","role":"Screener"}`)
+	if again.Code != http.StatusCreated || !strings.Contains(again.Body.String(), `"id":"usr_other"`) || !strings.Contains(again.Body.String(), `"role":"Screener"`) {
+		t.Fatalf("re-add closed account = %d %s", again.Code, again.Body.String())
+	}
+}

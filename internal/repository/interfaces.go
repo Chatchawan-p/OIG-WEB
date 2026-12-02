@@ -56,6 +56,17 @@ type UserRepository interface {
 	UpdateUserProfile(ctx context.Context, user model.User, displayName, avatarURL string, now time.Time) error
 	CreateUserWithAudit(context.Context, model.User, model.AuditLog) error
 	CountUsersByRoles(context.Context, ...model.Role) (int64, error)
+	DeactivateUserWithAudit(context.Context, model.User, time.Time, model.AuditLog) error
+	ReactivateUserWithAudit(context.Context, string, UserReactivation, time.Time, model.AuditLog) (model.User, error)
+}
+
+// UserReactivation is what changes when a closed account is opened again. Empty DisplayName keeps the stored
+// name; empty PoliceID leaves the account unlinked.
+type UserReactivation struct {
+	Role               model.Role
+	DisplayName        string
+	DisplayNameManaged bool
+	PoliceID           string
 }
 
 type MemberRepository interface {

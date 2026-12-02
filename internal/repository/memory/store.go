@@ -714,3 +714,49 @@ func paginate[T any](items []T, page repository.Page) []T {
 }
 
 var _ repository.Store = (*Store)(nil)
+
+func (s *Store) DeactivateUserWithAudit(_ context.Context, expected model.User, now time.Time, audit model.AuditLog) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	user, ok := s.Users[expected.UserID]
+	if !ok || user.DeactivatedAt != nil || user.TokenVersion != expected.TokenVersion {
+		return apperror.ErrConflict
+	}
+	user.DeactivatedAt = &now
+	user.PoliceID, user.Passkey, user.PasskeyIDHash, user.PasswordHash = "", nil, "", nil
+	user.TokenVersion++
+	user.UpdatedAt = now
+	s.Users[user.UserID] = user
+	s.Audits = append(s.Audits, audit)
+	return nil
+}
+
+func (s *Store) ReactivateUserWithAudit(_ context.Context, userID string, change repository.UserReactivation, now time.Time, audit model.AuditLog) (model.User, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	user, ok := s.Users[userID]
+	if !ok {
+		return model.User{}, apperror.ErrNotFound
+	}
+	if user.DeactivatedAt == nil {
+		return model.User{}, apperror.ErrConflict
+	}
+	if change.PoliceID != "" {
+		for _, other := range s.Users {
+			if other.UserID != userID && other.PoliceID == change.PoliceID {
+				return model.User{}, apperror.ErrConflict
+			}
+		}
+		user.PoliceID = change.PoliceID
+	}
+	if change.DisplayName != "" {
+		user.DisplayName, user.DisplayNameManaged = change.DisplayName, change.DisplayNameManaged
+	}
+	user.Role = change.Role
+	user.DeactivatedAt = nil
+	user.TokenVersion++
+	user.UpdatedAt = now
+	s.Users[userID] = user
+	s.Audits = append(s.Audits, audit)
+	return user, nil
+}

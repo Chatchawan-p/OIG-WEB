@@ -58,6 +58,8 @@ Use 400 for malformed/invalid input, 401 for missing or invalid authentication, 
 | Users | PATCH | `/api/v1/users/:id/role` | Implemented |
 | Users | PATCH | `/api/v1/users/:id/name` | Change an account's display name (Owner) |
 | Users | PATCH | `/api/v1/users/:id/police-id` | Implemented (Owner) |
+| Users | POST | `/api/v1/users/:id/deactivate` | Close an account (Owner). Sign-in and live sessions end at once; Police ID, password and Passkey are cleared. The record, Discord ID and name stay. Owner accounts and the caller's own account cannot be closed. Returns `200` with an empty `data` |
+| Users | POST | `/api/v1/users/:id/reactivate` | Reopen a closed account (Owner), optional body `{"role":"Screener\|Admin\|Guest"}`, default `Guest`. Returns the user. `409` if it is not closed |
 | Form options | GET | `/api/v1/options` | Rank, name prefix, department, unit, and generation-range lists (anyone with `metadata:read`) |
 | Form options | PATCH | `/api/v1/options/:kind` | Replace one list: `rank`, `medicalPrefix`, `department`, `unit`, or `generationRange` (Owner) |
 | Role permissions | GET | `/api/v1/role-permissions` | List current grants for Admin, Screener, and Guest (Owner/Admin) |
