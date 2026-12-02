@@ -90,7 +90,7 @@ definitions:
         example: Inspector General
         type: string
       passwordMinLength:
-        example: 15
+        example: 8
         type: integer
       permissions:
         items:

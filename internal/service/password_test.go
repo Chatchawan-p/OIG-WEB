@@ -28,7 +28,7 @@ func TestPasswordSetupLoginAndChange(t *testing.T) {
 	if _, err := passwords.Set(ctx, model.User{Role: model.RoleAdmin}, "", initial, client); !errors.Is(err, apperror.ErrForbidden) {
 		t.Fatalf("setup without a linked Police ID = %v", err)
 	}
-	if _, err := passwords.Set(ctx, user, "", "too short", client); err == nil {
+	if _, err := passwords.Set(ctx, user, "", "short12", client); err == nil {
 		t.Fatal("short password was accepted")
 	}
 	setup, err := passwords.Set(ctx, user, "", initial, client)

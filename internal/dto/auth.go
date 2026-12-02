@@ -6,7 +6,7 @@ type AuthUser struct {
 	PoliceID          string       `json:"policeId,omitempty"`
 	HasPasskey        bool         `json:"hasPasskey"`
 	HasPassword       bool         `json:"hasPassword"`
-	PasswordMinLength int          `json:"passwordMinLength" example:"15"`
+	PasswordMinLength int          `json:"passwordMinLength" example:"8"`
 	Name              string       `json:"name" example:"Inspector General"`
 	Avatar            string       `json:"avatar,omitempty"`
 	Role              string       `json:"role" enums:"Owner,Screener,Admin,Guest"`

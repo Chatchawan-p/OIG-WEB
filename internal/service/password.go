@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	DefaultPasswordMinLength      = 15
+	DefaultPasswordMinLength      = 8
 	passwordMaxLength             = 128
 	passwordSaltSize              = 16
 	passwordDigestSize            = 32

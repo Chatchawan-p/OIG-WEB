@@ -774,7 +774,7 @@
                                     <i class="fa-solid fa-eye" aria-hidden="true"></i>
                                 </button>
                             </div>
-                            <p id="password-settings-hint" class="mt-1 text-sm font-bold text-slate-600" aria-live="polite">ต้องมี 15–128 อักขระ</p>
+                            <p id="password-settings-hint" class="mt-1 text-sm font-bold text-slate-600" aria-live="polite">ต้องมี 8–128 อักขระ</p>
                         </div>
                         <div>
                             <label for="password-settings-confirm" class="block text-sm font-bold text-navy mb-1">ยืนยันรหัสผ่านใหม่</label>
@@ -1488,7 +1488,7 @@
     function renderPasswordSettings(user) {
         const action = document.getElementById('toggle-password-settings');
         const status = document.getElementById('password-status');
-        const minimum = user.passwordMinLength ?? 15;
+        const minimum = user.passwordMinLength ?? 8;
         updatePasswordCounter();
         action.classList.toggle('hidden', !user.policeId || user.role === 'Guest');
         action.innerText = user.hasPassword ? 'เปลี่ยนรหัสผ่าน' : 'ตั้งรหัสผ่าน';
@@ -1500,7 +1500,7 @@
         const hint = document.getElementById('password-settings-hint');
         const input = document.getElementById('password-settings-new');
         if (!hint || !input) return;
-        const minimum = currentUser?.passwordMinLength ?? 15;
+        const minimum = currentUser?.passwordMinLength ?? 8;
         const count = Array.from(input.value).length;
         const base = `ต้องมี ${minimum}–128 อักขระ`;
         let text = base, tone = 'text-slate-600';
@@ -1554,7 +1554,7 @@
         }
         const password = document.getElementById('password-settings-new').value;
         const characters = Array.from(password).length;
-        const minimum = currentUser?.passwordMinLength ?? 15;
+        const minimum = currentUser?.passwordMinLength ?? 8;
         if (characters < minimum || characters > 128 || !password.trim()) {
             showError(`รหัสผ่านต้องมี ${minimum}–128 อักขระ (ตอนนี้ ${characters} ตัว)`);
             return;

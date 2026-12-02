@@ -2889,7 +2889,7 @@ const docTemplate = `{
                 },
                 "passwordMinLength": {
                     "type": "integer",
-                    "example": 15
+                    "example": 8
                 },
                 "permissions": {
                     "type": "array",

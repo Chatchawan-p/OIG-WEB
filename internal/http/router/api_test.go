@@ -141,7 +141,7 @@ func TestPasswordHTTPSetupAndLogin(t *testing.T) {
 		t.Fatalf("Police ID link returned %d: %s", res.Code, res.Body)
 	}
 	if res := request(http.MethodPatch, setup, origin, token, newPassword); res.Code != http.StatusOK ||
-		!strings.Contains(res.Body.String(), `"hasPassword":true`) || !strings.Contains(res.Body.String(), `"passwordMinLength":15`) {
+		!strings.Contains(res.Body.String(), `"hasPassword":true`) || !strings.Contains(res.Body.String(), `"passwordMinLength":8`) {
 		t.Fatalf("password setup returned %d: %s", res.Code, res.Body)
 	}
 	const credentials = `{"policeId":"0012","password":"` + testSecret + `"}`

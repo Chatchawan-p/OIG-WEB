@@ -166,7 +166,7 @@ test('password settings reject mismatches and submit only the confirmed password
     fields['password-settings-confirm'].value = fields['password-settings-new'].value = 'ก';
     await runInContext('savePassword(event)', context);
     assert.deepEqual(requests, []);
-    assert.match(fields['password-settings-error'].innerText, /15–128/);
+    assert.match(fields['password-settings-error'].innerText, /8–128/);
 
     runInContext('currentUser = { passwordMinLength: 1 }', context);
     await runInContext('savePassword(event)', context);

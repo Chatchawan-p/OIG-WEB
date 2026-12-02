@@ -43,7 +43,7 @@ The API listens on `http://localhost:8080` by default.
 ## Police ID and password login
 
 1. In **ตั้งค่าระบบ** → **จัดการยศผู้ใช้งาน**, an Owner can add a user with a Discord ID, role, optional display name, and optional Police ID. An Owner can link an existing account from its Police ID column. The user signs in through Discord for the first time.
-2. In **ตั้งค่าระบบ**, select **ตั้งรหัสผ่าน**, choose a password, and confirm it. Use 1–128 characters for `oig_test` in development or test mode. Other configurations require 15–128 characters.
+2. In **ตั้งค่าระบบ**, select **ตั้งรหัสผ่าน**, choose a password, and confirm it. Use 1–128 characters for `oig_test` in development or test mode. Other configurations require 8–128 characters.
 3. At subsequent sign-ins, enter the Police ID and password. Use **เปลี่ยนรหัสผ่าน** with the current password to change it.
 
 If an account holder forgets their password, they can still sign in through Discord. An Owner can clear and relink the Police ID to allow a new password. Clearing or changing the link also clears any enrolled Passkey and revokes existing sessions.
