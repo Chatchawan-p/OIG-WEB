@@ -233,12 +233,13 @@
 
             <!-- Authenticated Nav Buttons -->
             <div id="nav-authenticated" class="hidden items-center space-x-2 whitespace-nowrap">
-                <button onclick="switchTab('home')" id="nav-home" class="px-3 py-2 rounded-md text-sm font-medium focus:outline-none text-gold border-b-2 border-gold transition">หน้าหลัก</button>
-                <button data-tab-access="roster" onclick="switchTab('roster')" id="nav-roster" class="px-3 py-2 rounded-md text-sm font-medium focus:outline-none text-gray-300 hover:text-gold transition">รายชื่อสมาชิก</button>
-                <button data-tab-access="rulebook" onclick="switchTab('rulebook')" id="nav-rulebook" class="px-3 py-2 rounded-md text-sm font-medium focus:outline-none text-gray-300 hover:text-gold transition">บทลงโทษ</button>
-                <button data-tab-access="penalty" onclick="switchTab('penalty')" id="nav-penalty" class="px-3 py-2 rounded-md text-sm font-medium focus:outline-none text-gray-300 hover:text-gold transition">พิจารณาโทษ</button>
-                <button onclick="switchTab('roles')" id="nav-roles" class="px-3 py-2 rounded-md text-sm font-medium focus:outline-none text-gray-300 hover:text-gold transition">ตั้งค่าระบบ</button>
-                <a href="/manual" target="_blank" rel="noopener" id="nav-manual" class="px-3 py-2 rounded-md text-sm font-medium focus:outline-none text-gray-300 hover:text-gold transition" title="เปิดคู่มือการใช้งานในแท็บใหม่"><i class="fa-solid fa-circle-question mr-1" aria-hidden="true"></i>คู่มือ</a>
+                <button onclick="switchTab('home')" id="nav-home" aria-current="page" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/70 transition text-gold bg-white/10 shadow-[inset_0_-2px_0_#D4AF37]"><i class="fa-solid fa-house text-xs opacity-80" aria-hidden="true"></i>หน้าหลัก</button>
+                <button data-tab-access="roster" onclick="switchTab('roster')" id="nav-roster" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/70 transition text-gray-300 hover:text-gold hover:bg-white/5"><i class="fa-solid fa-users text-xs opacity-80" aria-hidden="true"></i>รายชื่อสมาชิก</button>
+                <button data-tab-access="rulebook" onclick="switchTab('rulebook')" id="nav-rulebook" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/70 transition text-gray-300 hover:text-gold hover:bg-white/5"><i class="fa-solid fa-book text-xs opacity-80" aria-hidden="true"></i>บทลงโทษ</button>
+                <button data-tab-access="penalty" onclick="switchTab('penalty')" id="nav-penalty" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/70 transition text-gray-300 hover:text-gold hover:bg-white/5"><i class="fa-solid fa-gavel text-xs opacity-80" aria-hidden="true"></i>พิจารณาโทษ</button>
+                <button onclick="switchTab('roles')" id="nav-roles" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/70 transition text-gray-300 hover:text-gold hover:bg-white/5"><i class="fa-solid fa-gear text-xs opacity-80" aria-hidden="true"></i>ตั้งค่าระบบ</button>
+                <span class="mx-1 h-5 w-px bg-white/15" aria-hidden="true"></span>
+                <a href="/manual" target="_blank" rel="noopener" id="nav-manual" class="inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-300 hover:bg-white/5 hover:text-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/70 transition" title="คู่มือการใช้งาน (เปิดในแท็บใหม่)" aria-label="คู่มือการใช้งาน (เปิดในแท็บใหม่)"><i class="fa-solid fa-circle-question text-base" aria-hidden="true"></i></a>
                 
                 <div class="flex items-center space-x-3 bg-navy-light px-4 py-1.5 rounded-full border border-gold/40 ml-4 shadow-sm">
                     <img id="nav-user-avatar" src="https://placehold.co/100x100?text=User" class="h-8 w-8 rounded-full border border-gold object-cover" onerror="this.src='https://placehold.co/100x100?text=User'">
@@ -2689,8 +2690,8 @@
         rememberTab(tab);
         const tabs = ['tab-home', 'tab-roster', 'tab-add-member', 'tab-penalty', 'tab-roles', 'tab-rulebook'];
         const navs = ['nav-home', 'nav-roster', 'nav-add-member', 'nav-penalty', 'nav-roles', 'nav-rulebook'];
-        const normalNav = 'px-3 py-2 rounded-md text-sm font-medium focus:outline-none text-gray-300 hover:text-gold transition';
-        const activeNav = 'px-3 py-2 rounded-md text-sm font-medium focus:outline-none text-gold border-b-2 border-gold transition';
+        const normalNav = 'inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/70 transition text-gray-300 hover:text-gold hover:bg-white/5';
+        const activeNav = 'inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/70 transition text-gold bg-white/10 shadow-[inset_0_-2px_0_#D4AF37]';
 
         tabs.forEach(id => {
             const el = document.getElementById(id);
@@ -2698,7 +2699,7 @@
         });
         navs.forEach(id => {
             const el = document.getElementById(id);
-            if (el) el.className = id === `nav-${tab}` ? activeNav : normalNav;
+            if (el) { el.className = id === `nav-${tab}` ? activeNav : normalNav; if (id === `nav-${tab}`) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current'); }
         });
         document.querySelectorAll('[data-mnav]').forEach(el => el.classList.toggle('is-active', el.dataset.mnav === tab));
         closeMobileNav();
