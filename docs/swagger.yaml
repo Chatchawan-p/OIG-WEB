@@ -355,6 +355,7 @@ definitions:
         - unit
         - generationRange
         - employmentStatus
+        - disciplineLevel
         example: unit
         type: string
       label:

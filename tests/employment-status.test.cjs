@@ -18,7 +18,7 @@ function sandbox(formOptions) {
         Option: function Option(text, value) { return { text, value, extra: false, setAttribute() { this.extra = true; } }; },
         optionListOf: kind => formOptions?.find(list => list.kind === kind)
     });
-    runInContext(`${statusHelpers}\n${dirtyCheck}\n${delta}\nthis.employmentInfo = employmentInfo; this.optionDelta = optionDelta; this.optionIsDirty = optionIsDirty; this.fillStatusSelect = fillStatusSelect;`, context);
+    runInContext(`${statusHelpers}\n${dirtyCheck}\n${delta}\nthis.employmentInfo = employmentInfo; this.optionDelta = optionDelta; this.optionIsDirty = optionIsDirty; this.fillStatusSelect = fillStatusSelect; this.disciplineNames = disciplineNames; this.fillDisciplineSelect = fillDisciplineSelect;`, context);
     return context;
 }
 
@@ -75,3 +75,25 @@ test('status selects keep the built-ins, swap the extras and keep the selection'
     assert.equal(select.value, '');
 });
 
+
+test('discipline level names fall back to the defaults and feed the filter with card markers', () => {
+    assert.deepEqual([...sandbox(null).disciplineNames()], ['ปกติ', 'ใบเหลือง', 'ใบส้ม', 'ใบแดง']);
+    const renamed = [{ kind: 'disciplineLevel', items: [{ name: 'ไม่มีใบ' }, { name: 'เตือน' }] }];
+    const { disciplineNames, fillDisciplineSelect } = sandbox(renamed);
+    // A short or missing list never leaves a level without a name.
+    assert.deepEqual([...disciplineNames()], ['ไม่มีใบ', 'เตือน', 'ใบส้ม', 'ใบแดง']);
+
+    const options = [{ value: '', text: 'ทุกระดับโทษ' }];
+    const select = {
+        value: '2',
+        options,
+        add: option => options.push(option)
+    };
+    Object.defineProperty(select, 'value', { get: () => select._v ?? '2', set: v => { select._v = v; } });
+    options.slice = Array.prototype.slice;
+    select.options = new Proxy(options, { get: (target, key) => key === 'slice' ? () => target.slice(1).map(o => ({ ...o, remove: () => target.splice(target.indexOf(o), 1) })) : target[key] });
+    fillDisciplineSelect(select);
+    assert.deepEqual(options.map(o => o.text), ['ทุกระดับโทษ', 'ไม่มีใบ (0 ใบ)', 'เตือน (1 ใบ)', 'ใบส้ม (2 ใบ)', 'ใบแดง (3 ใบขึ้นไป)']);
+    assert.deepEqual(options.slice(1).map(o => o.value), ['0', '1', '2', '3']);
+    assert.equal(select.value, '2');
+});

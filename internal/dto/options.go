@@ -8,7 +8,7 @@ type OptionItem struct {
 }
 
 type OptionList struct {
-	Kind     string       `json:"kind" enums:"rank,medicalPrefix,department,unit,generationRange,employmentStatus" example:"unit"`
+	Kind     string       `json:"kind" enums:"rank,medicalPrefix,department,unit,generationRange,employmentStatus,disciplineLevel" example:"unit"`
 	Label    string       `json:"label" example:"หน่วย"`
 	Revision int64        `json:"revision" example:"0"`
 	Items    []OptionItem `json:"items"`

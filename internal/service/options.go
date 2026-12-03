@@ -27,7 +27,13 @@ const (
 	// OptionEmploymentStatus lists the extra employment statuses the Owner adds beside the three built-in ones
 	// (รับราชการ, พักราชการ, ปลดราชการ). Each entry says whether it means the person has left service.
 	OptionEmploymentStatus = "employmentStatus"
+	// OptionDisciplineLevel holds the display names of the four discipline levels, by position: 0, 1, 2 and 3 or
+	// more active yellow cards. The levels themselves are derived from the card count and cannot be added or removed.
+	OptionDisciplineLevel = "disciplineLevel"
 )
+
+// disciplineLevelCount is the fixed number of discipline levels (0, 1, 2, 3+ cards).
+const disciplineLevelCount = 4
 
 const (
 	maxOptionItems = 100
@@ -55,6 +61,7 @@ var optionSpecs = []optionSpec{
 	// Keep appending here: optionSpecs[2] (department) is addressed by index.
 	{OptionGenerationRange, "ช่วงรุ่น", 20, []string{"1-50", "51-100", "101-200", "201+"}, validateGenerationRange},
 	{OptionEmploymentStatus, "สถานะปฏิบัติงาน", 50, []string{}, validateEmploymentStatusName},
+	{OptionDisciplineLevel, "สถานะวินัย", 20, []string{"ปกติ", "ใบเหลือง", "ใบส้ม", "ใบแดง"}, nil},
 }
 
 // builtInEmploymentLabels are the names of the three built-in statuses, as stored and as the forms show them.
@@ -347,6 +354,9 @@ func cleanOptionItems(spec optionSpec, items []model.OptionItem) ([]model.Option
 		}
 		seen[key] = struct{}{}
 		image := strings.TrimSpace(raw.Image)
+		if spec.Kind == OptionDisciplineLevel {
+			image = "" // level names carry no images: the cards' colours are fixed by their meaning
+		}
 		if image != "" {
 			if message := checkOptionImage(image); message != "" {
 				validation.Add(field+".image", message)
@@ -357,6 +367,9 @@ func cleanOptionItems(spec optionSpec, items []model.OptionItem) ([]model.Option
 	}
 	if err := validation.OrNil(); err != nil {
 		return nil, err
+	}
+	if spec.Kind == OptionDisciplineLevel && len(cleaned) != disciplineLevelCount {
+		return nil, &apperror.ValidationError{Details: []apperror.FieldError{{Field: "items", Message: fmt.Sprintf("must name exactly %d discipline levels (0, 1, 2 and 3 or more cards) in that order", disciplineLevelCount)}}}
 	}
 	return cleaned, nil
 }

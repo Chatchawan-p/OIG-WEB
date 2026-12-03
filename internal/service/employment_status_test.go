@@ -141,3 +141,48 @@ func TestSuspensionPenaltyFollowsTheTypeOfAnAddedStatus(t *testing.T) {
 		t.Fatalf("a member who left service must not be changed: %#v status=%s err=%v", created, store.Members["mem_1"].EmploymentStatus, err)
 	}
 }
+
+func TestDisciplineLevelNamesStayFourAndCarryNoImages(t *testing.T) {
+	admin := NewAdminService(memory.New(), authz.New(), fixedTime)
+	ctx := context.Background()
+	patch := func(change OptionListChange, revision int64) (OptionListView, error) {
+		return admin.PatchOptionList(ctx, ownerUser(), OptionDisciplineLevel, change, revision)
+	}
+
+	views, err := admin.ListOptions(ctx, ownerUser())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var defaults []string
+	for _, view := range views {
+		if view.Kind == OptionDisciplineLevel {
+			for _, item := range view.Items {
+				defaults = append(defaults, item.Name)
+			}
+		}
+	}
+	if strings.Join(defaults, ",") != "ปกติ,ใบเหลือง,ใบส้ม,ใบแดง" {
+		t.Fatalf("defaults = %v", defaults)
+	}
+
+	// Renaming keeps the four levels in place and drops any image.
+	picture := "data:image/png;base64,iVBORw0KGgo="
+	renamed := "ไม่มีใบ"
+	view, err := patch(OptionListChange{Update: []OptionItemChange{{Name: "ปกติ", NewName: &renamed, Image: &picture}}}, 0)
+	if err != nil || view.Items[0].Name != renamed || view.Items[0].Image != "" || len(view.Items) != 4 {
+		t.Fatalf("rename = %#v, %v", view.Items, err)
+	}
+
+	// A level can be neither removed nor added: the list is always exactly four names.
+	var validation *apperror.ValidationError
+	if _, err := patch(OptionListChange{Remove: []string{"ใบแดง"}}, view.Revision); !errors.As(err, &validation) {
+		t.Fatalf("removing a level must be refused, got %v", err)
+	}
+	if _, err := patch(OptionListChange{Add: []model.OptionItem{{Name: "ใบม่วง"}}}, view.Revision); !errors.As(err, &validation) {
+		t.Fatalf("adding a level must be refused, got %v", err)
+	}
+	dup := "ใบส้ม"
+	if _, err := patch(OptionListChange{Update: []OptionItemChange{{Name: "ใบเหลือง", NewName: &dup}}}, view.Revision); !errors.As(err, &validation) {
+		t.Fatalf("two levels with one name must be refused, got %v", err)
+	}
+}

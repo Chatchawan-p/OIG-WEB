@@ -548,10 +548,10 @@
                             <i class="fa-solid fa-triangle-exclamation absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
                             <select id="filterDiscipline" onchange="searchRoster()" class="filter-field appearance-none pl-10 pr-9 py-2.5 cursor-pointer">
                                 <option value="">ทุกระดับโทษ</option>
-                                <option value="0">ปกติ (0 ใบ)</option>
-                                <option value="1">ใบเหลือง (1 ใบ)</option>
-                                <option value="2">ใบส้ม (2 ใบ)</option>
-                                <option value="3">ใบแดง (3 ใบขึ้นไป)</option>
+                                <option value="0" data-card="0">ปกติ (0 ใบ)</option>
+                                <option value="1" data-card="1">ใบเหลือง (1 ใบ)</option>
+                                <option value="2" data-card="2">ใบส้ม (2 ใบ)</option>
+                                <option value="3" data-card="3">ใบแดง (3 ใบขึ้นไป)</option>
                             </select>
                         </div>
                     </div>
@@ -973,6 +973,7 @@
                     <button type="button" role="tab" data-kind="unit" aria-selected="false" class="opt-tab">หน่วย<span class="opt-dot" aria-hidden="true"></span></button>
                     <button type="button" role="tab" data-kind="generationRange" aria-selected="false" class="opt-tab">ช่วงรุ่น<span class="opt-dot" aria-hidden="true"></span></button>
                     <button type="button" role="tab" data-kind="employmentStatus" aria-selected="false" class="opt-tab">สถานะปฏิบัติงาน<span class="opt-dot" aria-hidden="true"></span></button>
+                    <button type="button" role="tab" data-kind="disciplineLevel" aria-selected="false" class="opt-tab">สถานะวินัย<span class="opt-dot" aria-hidden="true"></span></button>
                 </div>
                 <select id="option-list-select" data-native hidden aria-hidden="true" tabindex="-1">
                     <option value="rank">ยศ</option>
@@ -981,6 +982,7 @@
                     <option value="unit">หน่วย</option>
                     <option value="generationRange">ช่วงรุ่น</option>
                     <option value="employmentStatus">สถานะปฏิบัติงาน</option>
+                    <option value="disciplineLevel">สถานะวินัย</option>
                 </select>
                 <form id="option-list-form">
                     <div class="mb-3 flex flex-wrap items-center gap-2">
@@ -1002,12 +1004,13 @@
                     <p id="option-list-empty" class="hidden py-3 text-center text-sm text-slate-500">ยังไม่มีตัวเลือก ฟอร์มจะมีเฉพาะช่อง "ไม่ระบุ"</p>
                     <p id="option-list-nomatch" class="hidden py-3 text-center text-sm text-slate-500">ไม่พบตัวเลือกที่ค้นหา</p>
                     <input id="option-list-file" type="file" accept="image/*" class="hidden" tabindex="-1">
-                    <div class="mt-3 flex gap-2">
+                    <div id="option-list-addrow" class="mt-3 flex gap-2">
                         <input id="option-list-new" aria-label="ตัวเลือกใหม่" type="text" maxlength="200" autocomplete="off" placeholder="พิมพ์ตัวเลือกใหม่แล้วกดเพิ่ม" class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm">
                         <button type="button" id="option-list-add" class="shrink-0 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 px-4 py-2 text-sm font-bold text-navy"><i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>เพิ่ม</button>
                     </div>
                     <p id="option-list-range-hint" class="mt-2 hidden text-xs text-slate-500"><i class="fa-solid fa-layer-group mr-1" aria-hidden="true"></i>พิมพ์เป็นตัวเลข เช่น <b>1-50</b> (รุ่น 1 ถึง 50), <b>201+</b> (รุ่น 201 ขึ้นไป) หรือ <b>12</b> (รุ่นเดียว) แล้วระบบจะแสดงในตัวกรอง "ช่วงรุ่น" ของหน้ารายชื่อ</p>
                     <p id="option-list-status-hint" class="mt-2 hidden text-xs text-slate-500"><i class="fa-solid fa-circle-info mr-1" aria-hidden="true"></i>ติ๊ก <b>พ้นจากราชการ</b> สำหรับสถานะที่ไม่ได้ปฏิบัติงานแล้ว เช่น ลาออก เกษียณ (จะแสดงเป็นสถานะสิ้นสุด และมีปุ่มดึงกลับ) ไม่ติ๊กสำหรับสถานะที่ยังปฏิบัติงานอยู่ เช่น ฝึกงาน สถานะที่ยังมีสมาชิกใช้อยู่จะลบหรือเปลี่ยนชื่อไม่ได้ ต้องย้ายสมาชิกไปสถานะอื่นก่อน</p>
+                    <p id="option-list-discipline-hint" class="mt-2 hidden text-xs text-slate-500"><i class="fa-solid fa-circle-info mr-1" aria-hidden="true"></i>เปลี่ยนได้เฉพาะ<b>ชื่อที่แสดง</b>ของ 4 ระดับ ส่วนจำนวนใบที่เป็นเกณฑ์และสีของใบแก้ไม่ได้ ชื่อใหม่จะแสดงในตัวกรอง "สถานะวินัย" และป้ายในรายชื่อ ข้อความอื่นที่เขียนว่า "ใบเหลือง" เช่น ชื่อประเภทโทษ จะไม่เปลี่ยนตาม</p>
                     <p id="option-list-image-hint" class="mt-2 text-xs text-slate-500"><i class="fa-regular fa-image mr-1" aria-hidden="true"></i>กดที่รูปหน้าชื่อเพื่อใส่หรือเปลี่ยนรูป (ย่อให้อัตโนมัติ) ใช้แสดงในรายการเลือกและแถวรายชื่อ</p>
                     <div class="opt-savebar flex flex-wrap items-center justify-between gap-3">
                         <p id="option-list-status" class="text-sm text-slate-600" role="status"></p>
@@ -2035,6 +2038,13 @@
         const src = orgBadge(text);
         return src ? `<img src="${src}" alt="" class="org-badge">` : '';
     }
+    // The four discipline levels (0, 1, 2 and 3+ active yellow cards) are drawn as a small card in the colour
+    // its meaning fixes: grey, yellow, orange, red. Used by the filter drop-down and the settings editor.
+    const CARD_COLORS = [['#e2e8f0', '#94a3b8'], ['#facc15', '#ca8a04'], ['#f97316', '#c2410c'], ['#ef4444', '#b91c1c']];
+    function cardIconUrl(level) {
+        const [fill, stroke] = CARD_COLORS[Math.min(Math.max(parseInt(level, 10) || 0, 0), 3)];
+        return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.2" fill="${fill}" stroke="${stroke}" stroke-width="1.4" transform="rotate(8 12 12)"/></svg>`);
+    }
     // Units offered in the forms and the roster filter, in display order.
     const ORG_UNITS = ['DOA', 'Detective', 'Paramedic', 'S.W.A.T', 'จเรตำรวจ'];
 
@@ -2055,6 +2065,7 @@
         }
 
         function badgeFor(select, option) {
+            if (option && option.hasAttribute('data-card')) return cardIconUrl(option.getAttribute('data-card'));
             return option && select.hasAttribute('data-badges') ? orgBadge(option.value || option.text) : '';
         }
 
@@ -3088,6 +3099,27 @@
         if ([...select.options].some(o => o.value === previous)) select.value = previous;
         else if (select.id === 'filterEmployment') select.value = '';
     }
+
+    // Discipline levels: the four levels are fixed (0, 1, 2, 3+ cards); the Owner can only rename them.
+    const DISCIPLINE_KIND = 'disciplineLevel';
+    const DISCIPLINE_DEFAULTS = ['ปกติ', 'ใบเหลือง', 'ใบส้ม', 'ใบแดง'];
+    const DISCIPLINE_COUNTS = ['0 ใบ', '1 ใบ', '2 ใบ', '3 ใบขึ้นไป'];
+    function disciplineNames() {
+        const items = formOptions?.find(list => list.kind === DISCIPLINE_KIND)?.items || [];
+        return DISCIPLINE_DEFAULTS.map((fallback, i) => items[i]?.name || fallback);
+    }
+    // Rebuild the roster's discipline filter (keeping "all levels" and the selection) with the current names.
+    function fillDisciplineSelect(select) {
+        if (!select) return;
+        const previous = select.value;
+        [...select.options].slice(1).forEach(o => o.remove());
+        disciplineNames().forEach((name, i) => {
+            const option = new Option(`${name} (${DISCIPLINE_COUNTS[i]})`, String(i));
+            option.setAttribute('data-card', String(i));
+            select.add(option);
+        });
+        select.value = [...select.options].some(o => o.value === previous) ? previous : '';
+    }
     // Generation ranges are stored as "1-50" / "201+" / "12"; the filter and the editor show them in words.
     const RANGE_KIND = 'generationRange';
     function generationRangeLabel(value) {
@@ -3128,14 +3160,22 @@
         else setSelectKeepingStored(select, previous, emptyValue);
     }
 
+    let appliedDisciplineNames = DISCIPLINE_DEFAULTS.join('|');
     function applyFormOptions() {
         if (!formOptions) return;
         const images = new Map();
-        formOptions.filter(list => list.kind !== RANGE_KIND && list.kind !== STATUS_KIND).forEach(list => list.items.forEach(item => { if (item.image) images.set(item.name.toLowerCase(), item.image); }));
+        formOptions.filter(list => list.kind !== RANGE_KIND && list.kind !== STATUS_KIND && list.kind !== DISCIPLINE_KIND).forEach(list => list.items.forEach(item => { if (item.image) images.set(item.name.toLowerCase(), item.image); }));
         const imagesChanged = images.size !== customBadges.size || [...images].some(([k, v]) => customBadges.get(k) !== v);
         customBadges = images;
+        const levelNames = disciplineNames().join('|');
+        const levelsChanged = levelNames !== appliedDisciplineNames;
+        appliedDisciplineNames = levelNames;
         formOptions.forEach(list => {
             const names = list.items.map(item => item.name);
+            if (list.kind === DISCIPLINE_KIND) {
+                fillDisciplineSelect(document.getElementById('filterDiscipline'));
+                return;
+            }
             if (list.kind === STATUS_KIND) {
                 STATUS_SELECTS.forEach(selector => document.querySelectorAll(selector).forEach(select => fillStatusSelect(select, list.items)));
                 return;
@@ -3146,7 +3186,7 @@
                     : fillOptionSelect(select, names)));
         });
         // Roster rows drawn before the images arrived get redrawn with them.
-        if (imagesChanged && rosterLoaded.length) {
+        if ((imagesChanged || levelsChanged) && rosterLoaded.length) {
             const grouped = {};
             rosterLoaded.forEach(m => { (grouped[m.generation] = grouped[m.generation] || []).push(m); });
             renderRoster({ groupedByGeneration: grouped });
@@ -3243,7 +3283,11 @@
         if (!list) return;
         const values = (valuesOverride || optionDrafts.get(kind) || list.items).map(item => ({ ...item, orig: item.orig === undefined ? item.name : item.orig }));
         const isStatus = kind === STATUS_KIND;
-        const plain = kind === RANGE_KIND || isStatus;   // lists whose entries carry no image
+        const fixed = kind === DISCIPLINE_KIND;           // four fixed levels: rename only
+        const plain = kind === RANGE_KIND || isStatus || fixed;   // lists whose entries carry no image
+        const maxLen = isStatus ? 50 : (plain ? 20 : 200);
+        document.getElementById('option-list-discipline-hint').classList.toggle('hidden', !fixed);
+        document.getElementById('option-list-addrow').classList.toggle('hidden', fixed);
         document.getElementById('option-list-range-hint').classList.toggle('hidden', kind !== RANGE_KIND);
         document.getElementById('option-list-status-hint').classList.toggle('hidden', !isStatus);
         document.getElementById('option-list-builtin').classList.toggle('hidden', !isStatus);
@@ -3252,17 +3296,19 @@
             ? 'ยังไม่มีสถานะเพิ่มเติม ใช้ได้เฉพาะสถานะที่ระบบมีให้ 3 สถานะข้างต้น'
             : 'ยังไม่มีตัวเลือก ฟอร์มจะมีเฉพาะช่อง "ไม่ระบุ"';
         optionNew.placeholder = kind === RANGE_KIND ? 'เช่น 1-50 หรือ 201+ แล้วกดเพิ่ม' : (isStatus ? 'เช่น ลาออก, เกษียณ, ฝึกงาน แล้วกดเพิ่ม' : 'พิมพ์ตัวเลือกใหม่แล้วกดเพิ่ม');
-        optionNew.maxLength = kind === RANGE_KIND ? 20 : (isStatus ? 50 : 200);
+        optionNew.maxLength = maxLen;
         optionRows.innerHTML = values.map((item, i) => `<li data-image="${escapeHtml(item.image || '')}" data-orig="${escapeHtml(item.orig)}" class="opt-row flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-1.5 py-1.5 sm:gap-2">
-            <span class="opt-grip" data-grip title="ลากเพื่อเรียงลำดับ" aria-hidden="true"><i class="fa-solid fa-grip-vertical"></i></span>
+            <span class="opt-grip"${fixed ? ' style="display:none"' : ''} data-grip title="ลากเพื่อเรียงลำดับ" aria-hidden="true"><i class="fa-solid fa-grip-vertical"></i></span>
             <span class="w-5 shrink-0 text-right text-[11px] font-bold text-slate-400" data-num>${i + 1}</span>
+            ${fixed ? `<img src="${cardIconUrl(i)}" alt="" class="h-9 w-9 shrink-0">` : ''}
             ${plain ? '' : `<span class="opt-thumb">
                 <button type="button" data-act="image" title="${item.image ? 'เปลี่ยนรูป' : 'ใส่รูป'}" aria-label="${item.image ? 'เปลี่ยนรูปของ' : 'ใส่รูปให้'} ${escapeHtml(item.name)}" class="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg border border-dashed border-slate-300 bg-white hover:border-gold">${optionThumbHtml(item.name, item.image)}</button>
                 ${item.image ? '<button type="button" data-act="clear-image" title="เอารูปออก" aria-label="เอารูปออก" class="opt-clear absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[8px] text-white"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>' : ''}
             </span>`}
-            <input type="text" value="${escapeHtml(item.name)}" maxlength="${kind === RANGE_KIND ? 20 : (isStatus ? 50 : 200)}" aria-label="${escapeHtml(list.label)} ลำดับที่ ${i + 1}" class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+            <input type="text" value="${escapeHtml(item.name)}" maxlength="${maxLen}" aria-label="${escapeHtml(list.label)} ลำดับที่ ${i + 1}" class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
             ${isStatus ? `<label class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold text-slate-600"><input type="checkbox" data-ends ${item.ends ? 'checked' : ''} class="h-4 w-4 accent-rose-600">พ้นจากราชการ</label>` : ''}
-            <span class="flex w-full shrink-0 justify-end gap-1 sm:w-auto sm:justify-start">
+            ${fixed ? `<span class="shrink-0 text-xs font-bold text-slate-500">${DISCIPLINE_COUNTS[i]}</span>` : ''}
+            <span class="${fixed ? 'hidden ' : ''}flex w-full shrink-0 justify-end gap-1 sm:w-auto sm:justify-start">
                 <button type="button" data-act="up" title="เลื่อนขึ้น" aria-label="เลื่อนขึ้น" class="h-10 w-10 rounded-lg border border-slate-200 bg-white text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-30"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
                 <button type="button" data-act="down" title="เลื่อนลง" aria-label="เลื่อนลง" class="h-10 w-10 rounded-lg border border-slate-200 bg-white text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-30"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
                 <button type="button" data-act="remove" title="ลบ" aria-label="ลบ" class="h-10 w-10 rounded-lg border border-rose-200 bg-white text-sm text-rose-600 hover:bg-rose-50"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
@@ -3707,7 +3753,9 @@
             const members = Array.isArray(grouped[gen]) ? grouped[gen] : [];
             const rows = members.map(member => {
                 let bgClass = 'bg-white border-l-4 border-slate-300 text-slate-800';
-                let badge = '<span class="bg-slate-100 text-slate-500 text-xs px-2 py-0.5 rounded border border-slate-200">ปกติ</span>';
+                const level = disciplineNames();
+                const glyph = '<span class="mr-1 inline-block h-3 w-2 rounded-sm bg-current align-[-1px] opacity-60" aria-hidden="true"></span>';
+                let badge = `<span class="bg-slate-100 text-slate-500 text-xs px-2 py-0.5 rounded border border-slate-200">${escapeHtml(level[0])}</span>`;
 
                 const status = employmentInfo(member.employmentStatus);
                 if (status.ended) {
@@ -3718,13 +3766,13 @@
                     badge = '<span class="bg-purple-600 text-white text-xs px-2.5 py-0.5 rounded shadow-sm font-bold"><i class="fa-solid fa-user-clock mr-1"></i>พักราชการ</span>';
                 } else if (member.penaltyCount >= 3) {
                     bgClass = 'bg-red-50 border-l-4 border-red-500 text-red-900';
-                    badge = `<span class="bg-red-500 text-white text-xs px-2 py-0.5 rounded shadow-sm">ใบแดง (${member.penaltyCount})</span>`;
+                    badge = `<span class="bg-red-500 text-white text-xs px-2 py-0.5 rounded shadow-sm">${glyph}${escapeHtml(level[3])} (${member.penaltyCount})</span>`;
                 } else if (member.penaltyCount === 2) {
                     bgClass = 'bg-orange-50 border-l-4 border-orange-500 text-orange-900';
-                    badge = '<span class="bg-orange-500 text-white text-xs px-2 py-0.5 rounded shadow-sm">ใบส้ม (2)</span>';
+                    badge = `<span class="bg-orange-500 text-white text-xs px-2 py-0.5 rounded shadow-sm">${glyph}${escapeHtml(level[2])} (2)</span>`;
                 } else if (member.penaltyCount === 1) {
                     bgClass = 'bg-yellow-50 border-l-4 border-yellow-400 text-yellow-900';
-                    badge = '<span class="bg-yellow-400 text-yellow-900 font-bold text-xs px-2 py-0.5 rounded shadow-sm">ใบเหลือง (1)</span>';
+                    badge = `<span class="bg-yellow-400 text-yellow-900 font-bold text-xs px-2 py-0.5 rounded shadow-sm">${glyph}${escapeHtml(level[1])} (1)</span>`;
                 }
 
                 if (status.tone === 'other') {

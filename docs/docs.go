@@ -3410,7 +3410,8 @@ const docTemplate = `{
                         "department",
                         "unit",
                         "generationRange",
-                        "employmentStatus"
+                        "employmentStatus",
+                        "disciplineLevel"
                     ],
                     "example": "unit"
                 },

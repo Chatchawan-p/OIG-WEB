@@ -35,7 +35,7 @@ func TestOwnerManagesFormOptionLists(t *testing.T) {
 			Items    []struct{ Name string }
 		}
 	}
-	if err := json.Unmarshal([]byte(listing), &parsed); err != nil || len(parsed.Data) != 6 {
+	if err := json.Unmarshal([]byte(listing), &parsed); err != nil || len(parsed.Data) != 7 {
 		t.Fatalf("unexpected listing: %s", listing)
 	}
 	for _, list := range parsed.Data {
