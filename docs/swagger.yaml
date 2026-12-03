@@ -222,6 +222,13 @@ definitions:
           type: string
         type: array
     type: object
+  dto.EvidenceRef:
+    properties:
+      id:
+        type: string
+      url:
+        type: string
+    type: object
   dto.Member:
     properties:
       createdAt:
@@ -447,6 +454,12 @@ definitions:
         - months
         - date_range
         type: string
+      evidence:
+        description: Evidence lists every attached image. EvidenceID and EvidenceURL
+          repeat the first one for older clients.
+        items:
+          $ref: '#/definitions/dto.EvidenceRef'
+        type: array
       evidenceId:
         type: string
       evidenceUrl:
@@ -773,6 +786,32 @@ info:
   title: OIG Police Management API
   version: 1.0.0
 paths:
+  /api/v1/announcement-images/{id}:
+    get:
+      parameters:
+      - description: Image ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - image/jpeg
+      - image/png
+      - image/webp
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Retrieve an uploaded announcement image
+      tags:
+      - Announcements
   /api/v1/announcements:
     get:
       parameters:
@@ -807,8 +846,11 @@ paths:
     post:
       consumes:
       - application/json
-      description: Author name and role come from the authenticated user. Images are
-        absolute http(s) URLs.
+      - multipart/form-data
+      description: Author name and role come from the authenticated user. Send JSON
+        with imageUrls (absolute http(s) links), or multipart/form-data with title,
+        content, imageUrls (repeated) and images (files, JPEG/PNG/WebP). Links and
+        files together are limited to 10.
       parameters:
       - description: Announcement
         in: body
@@ -1742,7 +1784,7 @@ paths:
       - multipart/form-data
       description: actionTypeIds accepts repeated form fields, a JSON string array,
         or comma-separated IDs/names/legacy PT identifiers. JPEG, PNG, and WebP evidence
-        only.
+        only; send the evidence field once per image (1 to 10).
       parameters:
       - description: Police ID
         in: formData
@@ -1783,7 +1825,7 @@ paths:
         in: formData
         name: fineAmount
         type: integer
-      - description: JPEG, PNG, or WebP evidence
+      - description: JPEG, PNG, or WebP evidence; repeat the field for up to 10 images
         in: formData
         name: evidence
         required: true

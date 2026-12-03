@@ -12,10 +12,14 @@ import (
 	"github.com/oig-police/oig-web/internal/service"
 )
 
-type AdminHandler struct{ service *service.AdminService }
+type AdminHandler struct {
+	service *service.AdminService
+	// maxBodyBytes bounds a multipart announcement: the most images it may carry plus room for the text.
+	maxBodyBytes int64
+}
 
-func NewAdminHandler(service *service.AdminService) *AdminHandler {
-	return &AdminHandler{service: service}
+func NewAdminHandler(admin *service.AdminService, maxImageBytes int64) *AdminHandler {
+	return &AdminHandler{service: admin, maxBodyBytes: maxImageBytes*service.MaxAnnouncementImages + (1 << 20)}
 }
 
 // ListPenaltyRules godoc

@@ -53,7 +53,7 @@ func buildAPITestFixture(t *testing.T, role model.Role) (*gin.Engine, string, *m
 	}
 	memberService := service.NewMemberService(store, policy, apiClock)
 	penaltyService := service.NewPenaltyService(store, evidenceStore, policy, apiClock)
-	adminService := service.NewAdminService(store, policy, apiClock)
+	adminService := service.NewAdminService(store, policy, apiClock).WithImageStorage(evidenceStore)
 	cfg := config.Config{AppEnv: "test", CORSAllowedOrigins: []string{"http://localhost:3000"}, JWTExpiration: 15 * time.Minute, EvidenceMaxBytes: 1024}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	router := New(cfg, log, checkerStub{}, Dependencies{Auth: authService, Passkey: passkeys, Password: service.NewPasswordService(store, authService, false), Members: memberService, Penalties: penaltyService, Admin: adminService, Policy: policy})

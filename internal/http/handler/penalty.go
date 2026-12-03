@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -26,8 +27,8 @@ type PenaltyHandler struct {
 	policy       *authz.Policy
 }
 
-func NewPenaltyHandler(service *service.PenaltyService, maxEvidenceBytes int64, clock service.Clock, policy *authz.Policy) *PenaltyHandler {
-	return &PenaltyHandler{service: service, maxBodyBytes: maxEvidenceBytes + (1 << 20), clock: clock, policy: policy}
+func NewPenaltyHandler(penalties *service.PenaltyService, maxEvidenceBytes int64, clock service.Clock, policy *authz.Policy) *PenaltyHandler {
+	return &PenaltyHandler{service: penalties, maxBodyBytes: maxEvidenceBytes*service.MaxEvidenceFiles + (1 << 20), clock: clock, policy: policy}
 }
 
 // ListPenaltyTypes godoc
@@ -131,7 +132,7 @@ func (h *PenaltyHandler) DeleteType(c *gin.Context) {
 
 // CreatePenalty godoc
 // @Summary Create a disciplinary penalty with evidence
-// @Description actionTypeIds accepts repeated form fields, a JSON string array, or comma-separated IDs/names/legacy PT identifiers. JPEG, PNG, and WebP evidence only.
+// @Description actionTypeIds accepts repeated form fields, a JSON string array, or comma-separated IDs/names/legacy PT identifiers. JPEG, PNG, and WebP evidence only; send the evidence field once per image (1 to 10).
 // @Tags Penalties
 // @Security BearerAuth
 // @Accept multipart/form-data
@@ -144,7 +145,7 @@ func (h *PenaltyHandler) DeleteType(c *gin.Context) {
 // @Param startDate formData string false "YYYY-MM-DD; required for date_range"
 // @Param endDate formData string false "Inclusive YYYY-MM-DD; required for date_range"
 // @Param fineAmount formData int false "Fine in the smallest configured currency unit"
-// @Param evidence formData file true "JPEG, PNG, or WebP evidence"
+// @Param evidence formData file true "JPEG, PNG, or WebP evidence; repeat the field for up to 10 images"
 // @Success 201 {object} response.Envelope{data=dto.CreatePenaltyResult}
 // @Failure 400 {object} response.Envelope
 // @Failure 413 {object} response.Envelope
@@ -160,17 +161,25 @@ func (h *PenaltyHandler) Create(c *gin.Context) {
 		response.FromError(c, validationError("evidence", "multipart request is invalid or too large"))
 		return
 	}
-	header, err := c.FormFile("evidence")
-	if err != nil {
-		response.FromError(c, validationError("evidence", "image is required"))
+	headers := c.Request.MultipartForm.File["evidence"]
+	if len(headers) == 0 {
+		response.FromError(c, validationError("evidence", "at least one image is required"))
 		return
 	}
-	file, err := header.Open()
-	if err != nil {
-		response.FromError(c, validationError("evidence", "cannot read image"))
+	if len(headers) > service.MaxEvidenceFiles {
+		response.FromError(c, validationError("evidence", fmt.Sprintf("at most %d images are allowed", service.MaxEvidenceFiles)))
 		return
 	}
-	defer file.Close()
+	uploads := make([]service.EvidenceUpload, 0, len(headers))
+	for _, header := range headers {
+		file, err := header.Open()
+		if err != nil {
+			response.FromError(c, validationError("evidence", "cannot read image"))
+			return
+		}
+		defer file.Close()
+		uploads = append(uploads, service.EvidenceUpload{Name: header.Filename, Reader: file})
+	}
 
 	actions, err := multipartActions(c)
 	if err != nil {
@@ -198,7 +207,7 @@ func (h *PenaltyHandler) Create(c *gin.Context) {
 	created, err := h.service.Create(c.Request.Context(), appmiddleware.MustActor(c), service.PenaltyCommand{
 		PoliceID: c.PostForm("policeId"), ActionTypeIDs: actions, Reason: c.PostForm("reason"), DurationType: c.PostForm("durationType"),
 		Months: months, StartDate: c.PostForm("startDate"), EndDate: c.PostForm("endDate"), FineAmount: fineAmount,
-		EvidenceName: header.Filename, Evidence: file,
+		Evidence: uploads,
 	})
 	if err != nil {
 		response.FromError(c, err)
@@ -343,6 +352,7 @@ func (h *PenaltyHandler) canReadEvidence(c *gin.Context) bool {
 func penaltyDTO(item model.Penalty, now time.Time, withEvidence bool) dto.Penalty {
 	view := dto.PenaltyFromModel(item, now)
 	if !withEvidence {
+		view.Evidence = nil
 		view.EvidenceID = ""
 		view.EvidenceURL = ""
 	}

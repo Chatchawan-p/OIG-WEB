@@ -756,20 +756,17 @@
                     </div>
                     
                     <div class="order-4 lg:order-none border-t border-slate-200 pt-6">
-                        <label class="block font-bold text-sm mb-2 text-navy">รูปภาพหลักฐาน * <span class="text-xs font-normal text-slate-400">(เลือกไฟล์ หรือกด Ctrl+V เพื่อวางภาพ)</span></label>
+                        <label class="block font-bold text-sm mb-2 text-navy">รูปภาพหลักฐาน * <span class="text-xs font-normal text-slate-400">(เลือกไฟล์ หรือกด Ctrl+V เพื่อวางภาพ · แนบได้หลายรูป)</span></label>
                         <label id="pen_drop" class="evidence-drop">
-                            <input type="file" id="pen_file" accept="image/jpeg,image/png,image/webp" required onchange="renderEvidencePreview()" class="sr-only">
+                            <input type="file" id="pen_file" accept="image/jpeg,image/png,image/webp" multiple onchange="pickEvidenceFiles(this)" class="sr-only">
                             <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>
                             <span class="font-bold text-navy">คลิกเพื่อเลือกรูป หรือลากรูปมาวางที่นี่</span>
-                            <span class="text-xs text-slate-500">JPEG, PNG, WebP ไม่เกิน 5MB</span>
+                            <span class="text-xs text-slate-500">JPEG, PNG, WebP รูปละไม่เกิน 5MB · สูงสุด 10 รูป</span>
                             <span id="pen_file_name" class="evidence-name hidden"></span>
                         </label>
-                        <p class="text-xs text-slate-400 mt-1"><i class="fa-solid fa-paste text-blue-500 mr-1"></i> คัดลอกรูปภาพ (PrtSc/Screenshot) แล้วกด <strong>Ctrl + V</strong> ในหน้านี้เพื่อวางภาพได้ · แนบได้ 1 รูปต่อรายการ</p>
+                        <p class="text-xs text-slate-400 mt-1"><i class="fa-solid fa-paste text-blue-500 mr-1"></i> คัดลอกรูปภาพ (PrtSc/Screenshot) แล้วกด <strong>Ctrl + V</strong> ในหน้านี้เพื่อวางภาพได้ · วางต่อกันเพื่อเพิ่มทีละรูป แนบได้สูงสุด 10 รูปต่อรายการ</p>
                         <p id="pen_file_lost" class="hidden text-xs text-amber-600 font-bold mt-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i> รูปหลักฐานที่แนบไว้ไม่ถูกเก็บข้ามการรีเฟรช กรุณาแนบรูปอีกครั้ง</p>
-                        <div id="penEvidencePreview" class="hidden mt-3 relative w-40 border border-slate-300 rounded-xl overflow-hidden bg-white shadow-sm aspect-video">
-                            <img id="penEvidencePreviewImg" src="" alt="" class="w-full h-full object-cover">
-                            <button type="button" onclick="clearEvidenceFile()" class="absolute top-1 right-1 bg-rose-600 text-white rounded-full w-8 h-8 flex items-center justify-center text-sm shadow hover:bg-rose-700" title="ลบภาพ" aria-label="ลบภาพหลักฐาน"><i class="fa-solid fa-xmark"></i></button>
-                        </div>
+                        <div id="penEvidencePreview" class="hidden mt-3 flex flex-wrap gap-3"></div>
                     </div>
                     
                   </div>
@@ -1207,8 +1204,16 @@
                 <textarea id="ann_content" rows="4" maxlength="5000" class="w-full border border-slate-300 shadow-sm rounded-xl p-3 bg-white text-sm focus:ring-2 focus:ring-navy focus:outline-none leading-relaxed" placeholder="กรอกข้อความประกาศ..."></textarea>
             </div>
             <div class="border-t border-slate-200 pt-4 space-y-2">
-                <label class="block font-bold text-sm text-navy">รูปภาพประกอบ <span class="text-xs font-normal text-slate-400">(ลิงก์ URL แบบ http/https สูงสุด 10 รูป)</span></label>
-                <div class="flex gap-2">
+                <label class="block font-bold text-sm text-navy">รูปภาพประกอบ <span class="text-xs font-normal text-slate-400">(เลือกไฟล์ ลากมาวาง หรือกด Ctrl+V · รวมลิงก์ได้สูงสุด 10 รูป)</span></label>
+                <label id="ann_drop" class="evidence-drop">
+                    <input type="file" id="ann_file" accept="image/jpeg,image/png,image/webp" multiple onchange="pickAnnouncementFiles(this)" class="sr-only">
+                    <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>
+                    <span class="font-bold text-navy">คลิกเพื่อเลือกรูป หรือลากรูปมาวางที่นี่</span>
+                    <span class="text-xs text-slate-500">JPEG, PNG, WebP รูปละไม่เกิน 5MB</span>
+                    <span id="ann_file_count" class="evidence-name hidden"></span>
+                </label>
+                <button type="button" onclick="toggleAnnouncementLink()" class="text-xs font-bold text-blue-600 hover:text-blue-800"><i class="fa-solid fa-link mr-1"></i> หรือวางลิงก์รูปภาพ</button>
+                <div id="ann_link_row" class="hidden flex gap-2">
                     <input type="url" id="ann_url_input" placeholder="https://example.com/image.png" class="flex-grow text-sm border border-slate-300 shadow-sm p-2.5 rounded-xl bg-white focus:outline-none">
                     <button type="button" onclick="addAnnouncementImage()" class="bg-navy hover:bg-navy-light text-gold font-bold px-4 rounded-xl text-xs border border-gold shrink-0"><i class="fa-solid fa-plus mr-1"></i> เพิ่ม</button>
                 </div>
@@ -2568,7 +2573,9 @@
         updateFilterUi();
     }
 
-    // ----- penalty form (the evidence file itself cannot be kept by the browser) -----
+    // ----- penalty form (the evidence files themselves cannot be kept by the browser) -----
+    let penFiles = [];
+
     function savePenaltyDraft() {
         const types = {};
         document.querySelectorAll('input[name="pen_action_check"]:checked').forEach(cb => {
@@ -2580,7 +2587,7 @@
         });
         writeState({ penalty: {
             policeId: valueOf('pen_police_id'), reason: valueOf('pen_reason'), types,
-            hadFile: !!document.getElementById('pen_file')?.files?.length
+            hadFile: penFiles.length > 0
         } });
     }
 
@@ -2604,8 +2611,7 @@
             toggleActionDurationInput(i);
             syncDateRange(i);
         });
-        const hasFile = !!document.getElementById('pen_file')?.files?.length;
-        document.getElementById('pen_file_lost')?.classList.toggle('hidden', !(d.hadFile && !hasFile));
+        document.getElementById('pen_file_lost')?.classList.toggle('hidden', !(d.hadFile && penFiles.length === 0));
         if (d.policeId && !document.getElementById('pen_user_preview').innerHTML) checkPoliceIdPreview();
     }
 
@@ -2866,7 +2872,8 @@
     // ANNOUNCEMENTS (home board)
     // ==========================================
     let announcementList = [];
-    let annImages = [];
+    let annImages = [];   // linked images (http/https URLs); kept in the draft
+    let annFiles = [];    // uploaded images (files); a browser cannot keep these across a refresh
 
     async function loadAnnouncements() {
         if (!hasPermission('announcements:read')) return;
@@ -2895,7 +2902,7 @@
             const images = (item.imageUrls || []).length
                 ? `<div class="pt-3 border-t border-slate-100 flex flex-wrap gap-2 items-center">
                         <span class="text-xs font-bold text-slate-500"><i class="fa-solid fa-images mr-1"></i> ภาพประกอบ:</span>
-                        ${item.imageUrls.map((url, j) => `<button type="button" onclick="openImageViewer(${i}, ${j})" class="w-14 h-14 rounded-lg overflow-hidden border border-slate-200 shadow-sm hover:scale-105 transition"><img src="${escapeHtml(url)}" alt="" class="w-full h-full object-cover"></button>`).join('')}
+                        ${item.imageUrls.map((url, j) => `<button type="button" onclick="openImageViewer(${i}, ${j})" class="w-14 h-14 rounded-lg overflow-hidden border border-slate-200 shadow-sm hover:scale-105 transition bg-slate-100"><img ${announcementImageAttr(url)} alt="" class="w-full h-full object-cover"></button>`).join('')}
                    </div>`
                 : '';
             return `<div class="border border-slate-200 rounded-2xl p-5 bg-white hover:border-gold/50 transition space-y-3">
@@ -2914,6 +2921,34 @@
                 ${images}
             </div>`;
         }).join('');
+        hydrateAnnouncementImages();
+    }
+
+    // Linked images are plain https URLs. Uploaded ones are API paths that need the sign-in token,
+    // which an <img> cannot send, so they are fetched and shown from blob URLs.
+    function announcementImageAttr(url) {
+        return /^https?:\/\//i.test(String(url)) ? `src="${escapeHtml(url)}"` : `data-api-src="${escapeHtml(url)}"`;
+    }
+
+    let announcementBlobUrls = [];
+
+    async function hydrateAnnouncementImages() {
+        announcementBlobUrls.forEach(u => URL.revokeObjectURL(u));
+        announcementBlobUrls = [];
+        const pending = [...document.querySelectorAll('#announcementsContainer img[data-api-src]')];
+        await Promise.all(pending.map(async img => {
+            try {
+                const headers = {};
+                if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
+                const response = await fetch(img.dataset.apiSrc.replace(/^\/api\/v1/, API_BASE), { headers, credentials: 'include' });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const url = URL.createObjectURL(await response.blob());
+                announcementBlobUrls.push(url);
+                img.src = url;
+            } catch (err) {
+                img.alt = 'โหลดรูปไม่สำเร็จ';
+            }
+        }));
     }
 
     let viewerObjectUrl = null;
@@ -2925,7 +2960,7 @@
 
     function openImageViewer(annIndex, imgIndex) {
         const url = announcementList[annIndex]?.imageUrls?.[imgIndex];
-        if (url) showImage(url);
+        if (url) openEvidence(url);
     }
 
     // Evidence needs the Authorization header, which a plain link or <img> cannot send,
@@ -2962,6 +2997,8 @@
     function openAnnouncementModal() {
         document.getElementById('announcementForm').reset();
         annImages = [];
+        annFiles = [];
+        document.getElementById('ann_link_row').classList.add('hidden');
         renderAnnouncementThumbnails();
         restoreAnnouncementDraft();
         document.getElementById('announcementModal').classList.replace('hidden', 'flex');
@@ -2981,8 +3018,8 @@
             toast.warning('แจ้งเตือน', 'รองรับเฉพาะลิงก์ที่ขึ้นต้นด้วย http:// หรือ https://');
             return;
         }
-        if (annImages.length >= 10) {
-            toast.warning('แจ้งเตือน', 'แนบรูปได้สูงสุด 10 รูป');
+        if (annImages.length + annFiles.length >= PEN_MAX_FILES) {
+            toast.warning('แจ้งเตือน', `แนบรูปได้สูงสุด ${PEN_MAX_FILES} รูป (รวมลิงก์)`);
             return;
         }
         if (!annImages.includes(url)) annImages.push(url);
@@ -2991,19 +3028,58 @@
         saveAnnouncementDraft();
     }
 
+    // Removes the n-th picture shown: uploaded files come first, then links.
     function removeAnnouncementImage(index) {
-        annImages.splice(index, 1);
+        if (index < annFiles.length) annFiles.splice(index, 1);
+        else annImages.splice(index - annFiles.length, 1);
         renderAnnouncementThumbnails();
         saveAnnouncementDraft();
     }
 
-    function renderAnnouncementThumbnails() {
-        document.getElementById('annThumbnailsGrid').innerHTML = annImages.map((url, i) => `
-            <div class="relative border border-slate-300 rounded-lg overflow-hidden bg-white aspect-video">
-                <img src="${escapeHtml(url)}" alt="" class="w-full h-full object-cover">
-                <button type="button" onclick="removeAnnouncementImage(${i})" class="absolute top-1 right-1 bg-rose-600 text-white rounded-full w-7 h-7 flex items-center justify-center text-xs shadow hover:bg-rose-700" aria-label="ลบรูปนี้"><i class="fa-solid fa-xmark"></i></button>
-            </div>`).join('');
+    function toggleAnnouncementLink() {
+        const row = document.getElementById('ann_link_row');
+        row.classList.toggle('hidden');
+        if (!row.classList.contains('hidden')) document.getElementById('ann_url_input').focus();
     }
+
+    function addAnnouncementFiles(incoming) {
+        const result = mergeEvidenceFiles(annFiles, [...incoming], PEN_MAX_FILES - annImages.length);
+        annFiles = result.files;
+        if (result.problems.length) {
+            toast.warning('แนบรูปไม่ครบ', result.problems.map(p => EVIDENCE_PROBLEMS[p]).join(' · '));
+        }
+        renderAnnouncementThumbnails();
+    }
+
+    function pickAnnouncementFiles(input) {
+        addAnnouncementFiles(input.files || []);
+        input.value = '';
+    }
+
+    function renderAnnouncementThumbnails() {
+        const grid = document.getElementById('annThumbnailsGrid');
+        grid.querySelectorAll('img[data-object-url]').forEach(img => URL.revokeObjectURL(img.dataset.objectUrl));
+        const count = document.getElementById('ann_file_count');
+        const total = annFiles.length + annImages.length;
+        count.textContent = total ? `แนบแล้ว ${total}/${PEN_MAX_FILES} รูป` : '';
+        count.classList.toggle('hidden', !total);
+        const tile = (src, index, objectUrl) => `
+            <div class="relative border border-slate-300 rounded-lg overflow-hidden bg-white aspect-video">
+                <img src="${escapeHtml(src)}" ${objectUrl ? `data-object-url="${escapeHtml(src)}"` : ''} alt="" class="w-full h-full object-cover">
+                <button type="button" onclick="removeAnnouncementImage(${index})" class="absolute top-1 right-1 bg-rose-600 text-white rounded-full w-7 h-7 flex items-center justify-center text-xs shadow hover:bg-rose-700" aria-label="ลบรูปนี้"><i class="fa-solid fa-xmark"></i></button>
+            </div>`;
+        grid.innerHTML = annFiles.map((file, i) => tile(URL.createObjectURL(file), i, true)).join('')
+            + annImages.map((url, i) => tile(url, annFiles.length + i, false)).join('');
+    }
+
+    // Drag images onto the announcement box.
+    (function initAnnouncementDrop() {
+        const drop = document.getElementById('ann_drop');
+        if (!drop || !drop.addEventListener) return;
+        ['dragenter', 'dragover'].forEach(type => drop.addEventListener(type, e => { e.preventDefault(); drop.classList.add('is-over'); }));
+        ['dragleave', 'drop'].forEach(type => drop.addEventListener(type, e => { e.preventDefault(); drop.classList.remove('is-over'); }));
+        drop.addEventListener('drop', e => addAnnouncementFiles(e.dataTransfer?.files || []));
+    })();
 
     async function submitAnnouncement(e) {
         e.preventDefault();
@@ -3014,10 +3090,18 @@
         }
         Swal.fire({ title: 'กำลังโพสต์ประกาศ...', didOpen: () => Swal.showLoading() });
         try {
-            await api('/announcements', {
-                method: 'POST',
-                body: { title, content: document.getElementById('ann_content').value.trim(), imageUrls: annImages }
-            });
+            const content = document.getElementById('ann_content').value.trim();
+            if (annFiles.length) {
+                const form = new FormData();
+                form.append('title', title);
+                form.append('content', content);
+                annImages.forEach(url => form.append('imageUrls', url));
+                annFiles.forEach(file => form.append('images', file));
+                await api('/announcements', { method: 'POST', body: form });
+            } else {
+                await api('/announcements', { method: 'POST', body: { title, content, imageUrls: annImages } });
+            }
+            annFiles = [];
             dropState('announcement');
             closeAnnouncementModal();
             await loadAnnouncements();
@@ -3933,10 +4017,11 @@
                 pardonBtn = `<button onclick="promptPardon('${escapeHtml(p.id)}', '${escapeHtml(info.policeId)}')" class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2.5 py-1 rounded-md shadow-sm transition shrink-0"><i class="fa-solid fa-hand-holding-heart mr-1"></i> อภัยโทษ</button>`;
             }
 
-            const evidenceLink = hasPermission('evidence:read') && p.evidenceUrl
+            const evidenceUrls = penaltyEvidenceUrls(p);
+            const evidenceLink = hasPermission('evidence:read') && evidenceUrls.length
                 ? `<div class="mt-2.5 flex flex-wrap gap-2 text-xs">
                     <span class="font-bold text-slate-500 flex items-center"><i class="fa-solid fa-images mr-1"></i> รูปหลักฐาน:</span>
-                    <button type="button" onclick="openEvidence('${escapeHtml(p.evidenceUrl)}')" class="bg-white border border-blue-200 hover:bg-blue-50 text-blue-600 px-2.5 py-0.5 rounded-md font-medium transition inline-flex items-center shadow-sm"><i class="fa-solid fa-image mr-1"></i> ดูรูปภาพ</button>
+                    ${evidenceUrls.map((url, i) => `<button type="button" onclick="openEvidence('${escapeHtml(url)}')" class="bg-white border border-blue-200 hover:bg-blue-50 text-blue-600 px-2.5 py-0.5 rounded-md font-medium transition inline-flex items-center shadow-sm"><i class="fa-solid fa-image mr-1"></i> ${evidenceUrls.length > 1 ? `รูปที่ ${i + 1}` : 'ดูรูปภาพ'}</button>`).join('')}
                 </div>`
                 : '';
 
@@ -4374,70 +4459,120 @@
         return result;
     }
 
-    // ----- evidence image: file picker, Ctrl+V paste and preview -----
-    function renderEvidencePreview() {
-        const file = document.getElementById('pen_file').files[0];
-        const box = document.getElementById('penEvidencePreview');
-        const img = document.getElementById('penEvidencePreviewImg');
-        if (img.dataset.objectUrl) {
-            URL.revokeObjectURL(img.dataset.objectUrl);
-            img.dataset.objectUrl = '';
+    // ----- evidence images: file picker, drag and drop, Ctrl+V paste and previews -----
+    const PEN_MAX_FILES = 10;
+    const PEN_MAX_BYTES = 5 * 1024 * 1024;
+
+    // Every image of a penalty, newest API shape first, falling back to the single-image fields.
+    function penaltyEvidenceUrls(penalty) {
+        if (Array.isArray(penalty.evidence) && penalty.evidence.length) {
+            return penalty.evidence.map(e => e.url).filter(Boolean);
         }
-        const fileName = document.getElementById('pen_file_name');
-        if (fileName) {
-            fileName.textContent = file ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB` : '';
-            fileName.classList.toggle('hidden', !file);
-        }
-        if (!file) {
-            box.classList.add('hidden');
-            img.src = '';
-            savePenaltyDraft();
-            return;
-        }
-        document.getElementById('pen_file_lost')?.classList.add('hidden');
-        const url = URL.createObjectURL(file);
-        img.dataset.objectUrl = url;
-        img.src = url;
-        box.classList.remove('hidden');
-        savePenaltyDraft();
+        return penalty.evidenceUrl ? [penalty.evidenceUrl] : [];
     }
 
-    function clearEvidenceFile() {
-        document.getElementById('pen_file').value = '';
+    // Adds the acceptable images to the ones already attached and reports why others were left out.
+    function mergeEvidenceFiles(current, incoming, limit = PEN_MAX_FILES) {
+        const files = current.slice();
+        const problems = new Set();
+        for (const file of incoming) {
+            if (!/^image\/(png|jpeg|webp)$/.test(file.type)) problems.add('type');
+            else if (file.size > PEN_MAX_BYTES) problems.add('size');
+            else if (files.length >= limit) problems.add('count');
+            else files.push(file);
+        }
+        return { files, problems: [...problems] };
+    }
+
+    const EVIDENCE_PROBLEMS = {
+        type: 'ใช้ได้เฉพาะไฟล์ JPEG, PNG หรือ WebP',
+        size: 'มีรูปที่ใหญ่เกิน 5MB จึงไม่ได้แนบ',
+        count: `แนบได้สูงสุด ${PEN_MAX_FILES} รูปต่อรายการ`
+    };
+
+    function addEvidenceFiles(incoming) {
+        const result = mergeEvidenceFiles(penFiles, [...incoming]);
+        penFiles = result.files;
+        if (result.problems.length) {
+            toast.warning('แนบรูปไม่ครบ', result.problems.map(p => EVIDENCE_PROBLEMS[p]).join(' · '));
+        }
         renderEvidencePreview();
     }
 
-    // Drag an image onto the evidence box.
+    function pickEvidenceFiles(input) {
+        addEvidenceFiles(input.files || []);
+        input.value = '';
+    }
+
+    function renderEvidencePreview() {
+        const box = document.getElementById('penEvidencePreview');
+        box.querySelectorAll('img[data-object-url]').forEach(img => URL.revokeObjectURL(img.dataset.objectUrl));
+        box.innerHTML = '';
+        const fileName = document.getElementById('pen_file_name');
+        if (fileName) {
+            const total = penFiles.reduce((sum, f) => sum + f.size, 0);
+            fileName.textContent = penFiles.length ? `แนบแล้ว ${penFiles.length}/${PEN_MAX_FILES} รูป · ${(total / 1024 / 1024).toFixed(2)} MB` : '';
+            fileName.classList.toggle('hidden', !penFiles.length);
+        }
+        box.classList.toggle('hidden', !penFiles.length);
+        if (penFiles.length) document.getElementById('pen_file_lost')?.classList.add('hidden');
+        penFiles.forEach((file, index) => {
+            const url = URL.createObjectURL(file);
+            const tile = document.createElement('div');
+            tile.className = 'relative w-40 border border-slate-300 rounded-xl overflow-hidden bg-white shadow-sm aspect-video';
+            const img = document.createElement('img');
+            img.className = 'w-full h-full object-cover';
+            img.alt = `รูปหลักฐานที่ ${index + 1}`;
+            img.src = url;
+            img.dataset.objectUrl = url;
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'absolute top-1 right-1 bg-rose-600 text-white rounded-full w-8 h-8 flex items-center justify-center text-sm shadow hover:bg-rose-700';
+            remove.title = 'ลบภาพ';
+            remove.setAttribute('aria-label', `ลบรูปหลักฐานที่ ${index + 1}`);
+            remove.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+            remove.addEventListener('click', () => removeEvidenceFile(index));
+            tile.append(img, remove);
+            box.appendChild(tile);
+        });
+        savePenaltyDraft();
+    }
+
+    function removeEvidenceFile(index) {
+        penFiles = penFiles.filter((_, i) => i !== index);
+        renderEvidencePreview();
+    }
+
+    function clearEvidenceFile() {
+        penFiles = [];
+        renderEvidencePreview();
+    }
+
+    // Drag images onto the evidence box.
     (function initEvidenceDrop() {
         const drop = document.getElementById('pen_drop');
         if (!drop || !drop.addEventListener) return;
         ['dragenter', 'dragover'].forEach(type => drop.addEventListener(type, e => { e.preventDefault(); drop.classList.add('is-over'); }));
         ['dragleave', 'drop'].forEach(type => drop.addEventListener(type, e => { e.preventDefault(); drop.classList.remove('is-over'); }));
-        drop.addEventListener('drop', e => {
-            const file = [...(e.dataTransfer?.files || [])].find(f => /^image\/(png|jpeg|webp)$/.test(f.type));
-            if (!file) { toast.warning('ไฟล์ไม่รองรับ', 'ใช้ได้เฉพาะ JPEG, PNG หรือ WebP'); return; }
-            const transfer = new DataTransfer();
-            transfer.items.add(file);
-            document.getElementById('pen_file').files = transfer.files;
-            renderEvidencePreview();
-        });
+        drop.addEventListener('drop', e => addEvidenceFiles(e.dataTransfer?.files || []));
     })();
 
     document.addEventListener('paste', function (e) {
+        const announcementOpen = document.getElementById('announcementModal')?.classList.contains('flex');
         const tab = document.getElementById('tab-penalty');
-        if (!tab || tab.classList.contains('hidden')) return;
-        const items = (e.clipboardData || {}).items || [];
-        for (const item of items) {
+        if (!announcementOpen && (!tab || tab.classList.contains('hidden'))) return;
+        const pasted = [];
+        for (const item of (e.clipboardData || {}).items || []) {
             if (item.kind === 'file' && /^image\/(png|jpeg|webp)$/.test(item.type)) {
                 const blob = item.getAsFile();
                 const ext = item.type === 'image/jpeg' ? 'jpg' : item.type.split('/')[1];
-                const transfer = new DataTransfer();
-                transfer.items.add(new File([blob], `paste_${Date.now()}.${ext}`, { type: item.type }));
-                document.getElementById('pen_file').files = transfer.files;
-                renderEvidencePreview();
-                e.preventDefault();
-                break;
+                pasted.push(new File([blob], `paste_${Date.now()}_${pasted.length}.${ext}`, { type: item.type }));
             }
+        }
+        if (pasted.length) {
+            if (announcementOpen) addAnnouncementFiles(pasted);
+            else addEvidenceFiles(pasted);
+            e.preventDefault();
         }
     });
 
@@ -4552,8 +4687,7 @@
 
     async function submitPenalty(e) {
         e.preventDefault();
-        const f = document.getElementById('pen_file').files[0];
-        if (!f) {
+        if (!penFiles.length) {
             toast.warning('แจ้งเตือน', 'กรุณาแนบรูปภาพหลักฐาน');
             return;
         }
@@ -4586,7 +4720,7 @@
         if (combined.fineAmount) {
             formData.append('fineAmount', combined.fineAmount);
         }
-        formData.append('evidence', f);
+        penFiles.forEach(file => formData.append('evidence', file));
 
         Swal.fire({ title: 'กำลังบันทึกและอัปโหลดหลักฐาน...', didOpen: () => Swal.showLoading() });
         try {
@@ -4596,6 +4730,7 @@
             });
 
             document.getElementById('penaltyForm').reset();
+            penFiles = [];
             document.getElementById('pen_user_preview').classList.add('hidden');
             document.getElementById('pen_user_preview').innerHTML = '';
             document.querySelectorAll('[id^="action_body_"]').forEach(b => b.classList.add('hidden'));

@@ -77,9 +77,31 @@ func run() error {
 	}
 	log.Info("audit log retention", "days", cfg.AuditRetentionDays)
 
-	evidenceStore, err := evidence.NewLocal(cfg.EvidenceStoragePath, cfg.EvidenceMaxBytes)
+	localEvidence, err := evidence.NewLocal(cfg.EvidenceStoragePath, cfg.EvidenceMaxBytes)
 	if err != nil {
 		return fmt.Errorf("evidence storage startup: %w", err)
+	}
+	// Old penalties keep their images on the local disk, so the disk stays even when Drive takes over.
+	evidenceStore := evidence.Routed{Primary: localEvidence, Local: localEvidence}
+	if cfg.DriveEnabled() {
+		drive, err := evidence.NewDrive(evidence.DriveConfig{
+			FolderID: cfg.GoogleDriveFolderID, ClientID: cfg.GoogleDriveClientID,
+			ClientSecret: cfg.GoogleDriveClientSecret, RefreshToken: cfg.GoogleDriveRefreshToken,
+		}, cfg.EvidenceMaxBytes)
+		if err != nil {
+			return fmt.Errorf("google drive startup: %w", err)
+		}
+		evidenceStore.Primary, evidenceStore.Drive = drive, drive
+		// A misconfigured folder or token should be loud, but a Google outage must not stop the API.
+		checkCtx, cancelCheck := context.WithTimeout(startupCtx, 15*time.Second)
+		if err := drive.Check(checkCtx); err != nil {
+			log.Error("google drive evidence storage is not reachable; uploads will fail until it is fixed", "error", err)
+		} else {
+			log.Info("evidence storage", "backend", "google-drive")
+		}
+		cancelCheck()
+	} else {
+		log.Info("evidence storage", "backend", "local-disk")
 	}
 	store := repositorymongo.New(db)
 	policy := authz.New()
@@ -104,7 +126,7 @@ func run() error {
 	passwords := service.NewPasswordService(store, authService, cfg.AllowShortTestPasswords())
 	memberService := service.NewMemberService(store, policy, service.UTCNow)
 	penaltyService := service.NewPenaltyService(store, evidenceStore, policy, service.UTCNow)
-	adminService := service.NewAdminService(store, policy, service.UTCNow)
+	adminService := service.NewAdminService(store, policy, service.UTCNow).WithImageStorage(evidenceStore)
 	engine := httprouter.New(cfg, log, db, httprouter.Dependencies{Auth: authService, Passkey: passkeys, Password: passwords, Members: memberService, Penalties: penaltyService, Admin: adminService, Policy: policy})
 	server := &http.Server{
 		Addr:              ":" + cfg.AppPort,

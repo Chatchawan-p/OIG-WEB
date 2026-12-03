@@ -153,3 +153,24 @@ func TestAuditRetentionDays(t *testing.T) {
 		})
 	}
 }
+
+func TestGoogleDriveSettingsAreAllOrNothing(t *testing.T) {
+	setValidEnvironment(t)
+	cfg, err := Load()
+	if err != nil || cfg.DriveEnabled() {
+		t.Fatalf("no Drive settings must load with the local disk, got enabled=%v err=%v", cfg.DriveEnabled(), err)
+	}
+
+	t.Setenv("GOOGLE_DRIVE_FOLDER_ID", "folder-id-123")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "GOOGLE_DRIVE") {
+		t.Fatalf("a partial Drive setup must be rejected, got %v", err)
+	}
+
+	t.Setenv("GOOGLE_DRIVE_CLIENT_ID", "id")
+	t.Setenv("GOOGLE_DRIVE_CLIENT_SECRET", "secret")
+	t.Setenv("GOOGLE_DRIVE_REFRESH_TOKEN", "token")
+	cfg, err = Load()
+	if err != nil || !cfg.DriveEnabled() {
+		t.Fatalf("a full Drive setup must enable Drive, got enabled=%v err=%v", cfg.DriveEnabled(), err)
+	}
+}

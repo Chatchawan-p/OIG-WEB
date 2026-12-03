@@ -148,7 +148,7 @@ if (result.penaltyCount >= 3 || result.isPermanent) {
 }
 ```
 
-Only JPEG, PNG, and WebP files up to `EVIDENCE_MAX_BYTES` are accepted. The server derives the actor and MIME type. Evidence is retrieved through the returned `/api/v1/evidence/:id` URL while authenticated.
+Between one and ten images are accepted (repeat the `evidence` field), each JPEG, PNG, or WebP up to `EVIDENCE_MAX_BYTES`. Penalty responses list them in `evidence` (`[{id, url}]`). The server derives the actor and MIME type. Evidence is retrieved through the returned `/api/v1/evidence/:id` URL while authenticated.
 
 Pardon:
 

@@ -88,4 +88,15 @@ func TestUserManualRoutes(t *testing.T) {
 	if got := serve("/manual/other.txt").Code; got != http.StatusNotFound {
 		t.Fatalf("only the two fixed files may be served, got %d", got)
 	}
+
+	// The privacy policy is public (no sign-in) and is a plain 404 until the file exists.
+	if got := serve("/privacy").Code; got != http.StatusNotFound {
+		t.Fatalf("missing privacy page returned %d", got)
+	}
+	if err := os.WriteFile("privacy.html", []byte("<h1>privacy</h1>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if recorder := serve("/privacy"); recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "privacy") || recorder.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("privacy page = %d %q", recorder.Code, recorder.Header().Get("Cache-Control"))
+	}
 }

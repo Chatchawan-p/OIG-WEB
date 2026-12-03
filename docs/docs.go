@@ -15,6 +15,47 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/api/v1/announcement-images/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "image/jpeg",
+                    "image/png",
+                    "image/webp"
+                ],
+                "tags": [
+                    "Announcements"
+                ],
+                "summary": "Retrieve an uploaded announcement image",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Image ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/announcements": {
             "get": {
                 "security": [
@@ -73,9 +114,10 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Author name and role come from the authenticated user. Images are absolute http(s) URLs.",
+                "description": "Author name and role come from the authenticated user. Send JSON with imageUrls (absolute http(s) links), or multipart/form-data with title, content, imageUrls (repeated) and images (files, JPEG/PNG/WebP). Links and files together are limited to 10.",
                 "consumes": [
-                    "application/json"
+                    "application/json",
+                    "multipart/form-data"
                 ],
                 "produces": [
                     "application/json"
@@ -1586,7 +1628,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "actionTypeIds accepts repeated form fields, a JSON string array, or comma-separated IDs/names/legacy PT identifiers. JPEG, PNG, and WebP evidence only.",
+                "description": "actionTypeIds accepts repeated form fields, a JSON string array, or comma-separated IDs/names/legacy PT identifiers. JPEG, PNG, and WebP evidence only; send the evidence field once per image (1 to 10).",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -1656,7 +1698,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "file",
-                        "description": "JPEG, PNG, or WebP evidence",
+                        "description": "JPEG, PNG, or WebP evidence; repeat the field for up to 10 images",
                         "name": "evidence",
                         "in": "formData",
                         "required": true
@@ -3219,6 +3261,17 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.EvidenceRef": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.Member": {
             "type": "object",
             "properties": {
@@ -3544,6 +3597,13 @@ const docTemplate = `{
                         "months",
                         "date_range"
                     ]
+                },
+                "evidence": {
+                    "description": "Evidence lists every attached image. EvidenceID and EvidenceURL repeat the first one for older clients.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.EvidenceRef"
+                    }
                 },
                 "evidenceId": {
                     "type": "string"

@@ -35,7 +35,7 @@ func penaltyFixture(t *testing.T) (*PenaltyService, *memory.Store) {
 
 func TestPenaltyCreationAndPardonRecalculateCount(t *testing.T) {
 	service, store := penaltyFixture(t)
-	created, err := service.Create(context.Background(), ownerUser(), PenaltyCommand{PoliceID: "P-001", ActionTypeIDs: []string{"PT001"}, Reason: "Misconduct", DurationType: "permanent", EvidenceName: "proof.png", Evidence: bytes.NewReader(testPNG)})
+	created, err := service.Create(context.Background(), ownerUser(), PenaltyCommand{PoliceID: "P-001", ActionTypeIDs: []string{"PT001"}, Reason: "Misconduct", DurationType: "permanent", Evidence: []EvidenceUpload{{Name: "proof.png", Reader: bytes.NewReader(testPNG)}}})
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
@@ -63,7 +63,7 @@ func TestPenaltyCreationAndPardonRecalculateCount(t *testing.T) {
 
 func createPenalty(t *testing.T, service *PenaltyService, actionType string, fine *int64) (PenaltyCreation, error) {
 	t.Helper()
-	return service.Create(context.Background(), ownerUser(), PenaltyCommand{PoliceID: "P-001", ActionTypeIDs: []string{actionType}, Reason: "Reason", DurationType: "permanent", FineAmount: fine, EvidenceName: "proof.png", Evidence: bytes.NewReader(testPNG)})
+	return service.Create(context.Background(), ownerUser(), PenaltyCommand{PoliceID: "P-001", ActionTypeIDs: []string{actionType}, Reason: "Reason", DurationType: "permanent", FineAmount: fine, Evidence: []EvidenceUpload{{Name: "proof.png", Reader: bytes.NewReader(testPNG)}}})
 }
 
 func TestOnlyYellowCardsCountTowardPenaltyCountButAllCountTowardTotal(t *testing.T) {

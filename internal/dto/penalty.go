@@ -29,6 +29,13 @@ type UpdatePenaltyTypeRequest struct {
 	Behavior PenaltyBehavior `json:"behavior"`
 }
 
+// EvidenceRef points at one evidence image. URL is an API path that needs authorization, or an external
+// https link for evidence imported from the legacy system.
+type EvidenceRef struct {
+	ID  string `json:"id,omitempty"`
+	URL string `json:"url"`
+}
+
 type Penalty struct {
 	ID            string     `json:"id"`
 	MemberID      string     `json:"memberId"`
@@ -41,15 +48,17 @@ type Penalty struct {
 	StartDate     *time.Time `json:"startDate,omitempty"`
 	ExpiryDate    *time.Time `json:"expiryDate,omitempty"`
 	FineAmount    *int64     `json:"fineAmount,omitempty"`
-	EvidenceID    string     `json:"evidenceId,omitempty"`
-	EvidenceURL   string     `json:"evidenceUrl,omitempty"`
-	CreatedBy     string     `json:"createdBy"`
-	CreatedAt     time.Time  `json:"createdAt"`
-	PardonedAt    *time.Time `json:"pardonedAt,omitempty"`
-	PardonedBy    string     `json:"pardonedBy,omitempty"`
-	PardonReason  string     `json:"pardonReason,omitempty"`
-	IsActive      bool       `json:"isActive"`
-	IsPermanent   bool       `json:"isPermanent"`
+	// Evidence lists every attached image. EvidenceID and EvidenceURL repeat the first one for older clients.
+	Evidence     []EvidenceRef `json:"evidence,omitempty"`
+	EvidenceID   string        `json:"evidenceId,omitempty"`
+	EvidenceURL  string        `json:"evidenceUrl,omitempty"`
+	CreatedBy    string        `json:"createdBy"`
+	CreatedAt    time.Time     `json:"createdAt"`
+	PardonedAt   *time.Time    `json:"pardonedAt,omitempty"`
+	PardonedBy   string        `json:"pardonedBy,omitempty"`
+	PardonReason string        `json:"pardonReason,omitempty"`
+	IsActive     bool          `json:"isActive"`
+	IsPermanent  bool          `json:"isPermanent"`
 }
 
 type CreatePenaltyResult struct {

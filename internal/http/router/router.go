@@ -67,6 +67,9 @@ func New(cfg config.Config, log *slog.Logger, checker handler.HealthChecker, dep
 	engine.GET("/manual", serveStaticFile("manual/index.html"))
 	engine.GET("/manual/OIG-user-manual.pdf", serveStaticFile("manual/OIG-user-manual.pdf"))
 
+	// The privacy policy is public: Google requires a link to it on the OAuth consent screen.
+	engine.GET("/privacy", serveStaticFile("privacy.html"))
+
 	engine.NoRoute(func(c *gin.Context) {
 		response.Failure(c, http.StatusNotFound, "route not found", "NOT_FOUND", nil)
 	})
@@ -81,7 +84,7 @@ func registerAPI(engine *gin.Engine, cfg config.Config, dependencies Dependencie
 	authHandler := handler.NewAuthHandler(dependencies.Auth, cfg.CORSAllowedOrigins, cfg.AppEnv == "production" || cfg.AppEnv == "staging", passwordMinLength, dependencies.Admin, dependencies.Policy)
 	memberHandler := handler.NewMemberHandler(dependencies.Members)
 	penaltyHandler := handler.NewPenaltyHandler(dependencies.Penalties, cfg.EvidenceMaxBytes, service.UTCNow, dependencies.Policy)
-	adminHandler := handler.NewAdminHandler(dependencies.Admin)
+	adminHandler := handler.NewAdminHandler(dependencies.Admin, cfg.EvidenceMaxBytes)
 
 	api := engine.Group("/api/v1")
 	api.GET("/auth/discord/login", authHandler.DiscordLogin)
@@ -143,6 +146,7 @@ func registerAPI(engine *gin.Engine, cfg config.Config, dependencies Dependencie
 	protected.PATCH("/users/:id/name", appmiddleware.Require(dependencies.Policy, authz.WriteUserRoles), adminHandler.RenameUser)
 	protected.GET("/audit-logs", appmiddleware.Require(dependencies.Policy, authz.ReadAudit), adminHandler.ListAuditLogs)
 	protected.GET("/announcements", appmiddleware.Require(dependencies.Policy, authz.ReadAnnouncements), adminHandler.ListAnnouncements)
+	protected.GET("/announcement-images/:id", appmiddleware.Require(dependencies.Policy, authz.ReadAnnouncements), adminHandler.AnnouncementImage)
 	protected.POST("/announcements", appmiddleware.Require(dependencies.Policy, authz.WriteAnnouncements), adminHandler.CreateAnnouncement)
 	protected.DELETE("/announcements/:id", appmiddleware.Require(dependencies.Policy, authz.WriteAnnouncements), adminHandler.DeleteAnnouncement)
 	protected.GET("/metadata/departments", appmiddleware.Require(dependencies.Policy, authz.ReadMetadata), adminHandler.Departments)

@@ -136,6 +136,9 @@ type Penalty struct {
 	EvidencePath     string             `bson:"evidence_path,omitempty"`
 	EvidenceType     string             `bson:"evidence_type,omitempty"`
 	EvidenceName     string             `bson:"evidence_name,omitempty"`
+	// Evidence holds every image attached to the penalty. Penalties recorded before several images
+	// were allowed keep their single image in the four evidence_* fields above; use EvidenceFiles.
+	Evidence []EvidenceFile `bson:"evidence,omitempty"`
 	// LegacyEvidenceURL is an external https image link carried over from the legacy sheet.
 	// Penalties created by this API never set it; they use EvidenceID instead.
 	LegacyEvidenceURL string        `bson:"legacy_evidence_url,omitempty"`
@@ -146,6 +149,26 @@ type Penalty struct {
 	PardonedAt        *time.Time    `bson:"pardoned_at,omitempty"`
 	PardonedBy        string        `bson:"pardoned_by,omitempty"`
 	PardonReason      string        `bson:"pardon_reason,omitempty"`
+}
+
+// EvidenceFile is one stored evidence image. Path says where the bytes live (local disk or Google Drive)
+// and is never exposed through the API.
+type EvidenceFile struct {
+	ID   string `bson:"id"`
+	Path string `bson:"path"`
+	Type string `bson:"type"`
+	Name string `bson:"name"`
+}
+
+// EvidenceFiles returns every stored evidence image, including the single image of an older penalty.
+func (p Penalty) EvidenceFiles() []EvidenceFile {
+	if len(p.Evidence) > 0 {
+		return p.Evidence
+	}
+	if p.EvidenceID != "" {
+		return []EvidenceFile{{ID: p.EvidenceID, Path: p.EvidencePath, Type: p.EvidenceType, Name: p.EvidenceName}}
+	}
+	return nil
 }
 
 func (p Penalty) IsPermanent() bool { return p.DurationType == DurationPermanent }
@@ -284,10 +307,12 @@ type Announcement struct {
 	Title          string             `bson:"title"`
 	Content        string             `bson:"content"`
 	ImageURLs      []string           `bson:"image_urls,omitempty"`
-	AuthorID       string             `bson:"author_id"`
-	AuthorName     string             `bson:"author_name"`
-	AuthorRole     Role               `bson:"author_role"`
-	CreatedAt      time.Time          `bson:"created_at"`
+	// Images are files uploaded with the announcement and stored by the evidence storage.
+	Images     []EvidenceFile `bson:"images,omitempty"`
+	AuthorID   string         `bson:"author_id"`
+	AuthorName string         `bson:"author_name"`
+	AuthorRole Role           `bson:"author_role"`
+	CreatedAt  time.Time      `bson:"created_at"`
 }
 
 type AuditLog struct {

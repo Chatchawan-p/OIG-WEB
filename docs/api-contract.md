@@ -66,9 +66,14 @@ Use 400 for malformed/invalid input, 401 for missing or invalid authentication, 
 | Role permissions | PATCH | `/api/v1/role-permissions/:role` | Update editable grants for Admin or Screener (Owner) |
 | Audit | GET | `/api/v1/audit-logs` | Implemented |
 | Announcements | GET | `/api/v1/announcements` | Implemented |
-| Announcements | POST | `/api/v1/announcements` | Implemented (requires `announcements:write`) |
+| Announcements | POST | `/api/v1/announcements` | Implemented (requires `announcements:write`). JSON with `imageUrls`, or `multipart/form-data` with `title`, `content`, `imageUrls` and uploaded `images` |
+| Announcements | GET | `/api/v1/announcement-images/:id` | Open an uploaded announcement image (requires `announcements:read`) |
 | Announcements | DELETE | `/api/v1/announcements/:id` | Implemented (requires `announcements:write`) |
 | Metadata | GET | `/api/v1/metadata/departments` | Implemented |
+
+## Announcement images
+
+An announcement carries up to 10 images in total, uploaded files and linked URLs together. `POST /api/v1/announcements` accepts either the original JSON body (`imageUrls`: absolute http(s) links) or `multipart/form-data` with `title`, `content`, repeated `imageUrls` and repeated `images` files (JPEG, PNG or WebP, each up to `EVIDENCE_MAX_BYTES`); if any file is refused nothing is published and the files already stored for the request are removed. The response and the list return one ordered `imageUrls` array: uploaded images first, as `/api/v1/announcement-images/:id` paths that need the same authentication as the rest of the API, then the linked URLs unchanged. Anyone who may read announcements may open an uploaded image (it is not tied to `evidence:read`). Deleting an announcement removes its uploaded files. Files go to the same storage as evidence (the local disk, or the Google Drive folder when configured).
 
 ## Role permissions
 
@@ -98,4 +103,4 @@ Each penalty type carries a `behavior` (`requiresFine`, `hasDuration`, `countsAs
 
 Audit logs are expired by a MongoDB TTL index on `created_at` (`ttl_audit_logs_created`) once they are older than `AUDIT_RETENTION_DAYS` (default 365; `0` keeps them forever; otherwise 30-3650). The API applies the setting at startup, changing it updates the index in place, and entries are deleted by MongoDB's background task (roughly every minute), not by the application, so the deletion itself is not audited. The original `created_at` is used, so legacy entries imported with old dates are expired on the first run after deployment.
 
-Penalty creation is `multipart/form-data`. Evidence accepts JPEG, PNG, or WebP up to `EVIDENCE_MAX_BYTES`. Date-range end dates are interpreted as inclusive Bangkok dates and stored as the exclusive next-midnight UTC boundary. This boundary remains an explicit assumption until the missing Apps Script is supplied.
+Penalty creation is `multipart/form-data`. Send the `evidence` field once per image: between 1 and 10 images, each JPEG, PNG, or WebP up to `EVIDENCE_MAX_BYTES`; if any image is refused nothing is recorded (`400`). A penalty response carries `evidence`, an ordered list of `{id, url}` (each `url` is an authenticated `/api/v1/evidence/:id` path, or an external https link for evidence imported from the legacy system), and still repeats the first image as `evidenceId` and `evidenceUrl` for older clients. Both are omitted without `evidence:read`. New evidence is stored on the local disk, or privately in one Google Drive folder when the `GOOGLE_DRIVE_*` settings are present (see `docs/google-drive-evidence.md`); either way it is only served through the API. Date-range end dates are interpreted as inclusive Bangkok dates and stored as the exclusive next-midnight UTC boundary. This boundary remains an explicit assumption until the missing Apps Script is supplied.

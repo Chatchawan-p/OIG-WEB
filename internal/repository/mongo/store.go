@@ -573,7 +573,7 @@ func (s *Store) FindPenaltyByID(ctx context.Context, penaltyID string) (model.Pe
 
 func (s *Store) FindPenaltyByEvidenceID(ctx context.Context, evidenceID string) (model.Penalty, error) {
 	var penalty model.Penalty
-	err := s.penalties().FindOne(ctx, bson.M{"evidence_id": evidenceID}).Decode(&penalty)
+	err := s.penalties().FindOne(ctx, bson.M{"$or": bson.A{bson.M{"evidence_id": evidenceID}, bson.M{"evidence.id": evidenceID}}}).Decode(&penalty)
 	return penalty, mapError(err)
 }
 
@@ -780,18 +780,22 @@ func (s *Store) CreateAnnouncementWithAudit(ctx context.Context, item model.Anno
 	})
 }
 
-func (s *Store) DeleteAnnouncementWithAudit(ctx context.Context, announcementID string, audit model.AuditLog) error {
-	return s.db.WithTransaction(ctx, func(tx context.Context) error {
-		result, err := s.announcements().DeleteOne(tx, bson.M{"announcement_id": announcementID})
-		if err != nil {
+func (s *Store) DeleteAnnouncementWithAudit(ctx context.Context, announcementID string, audit model.AuditLog) (model.Announcement, error) {
+	var removed model.Announcement
+	err := s.db.WithTransaction(ctx, func(tx context.Context) error {
+		if err := s.announcements().FindOneAndDelete(tx, bson.M{"announcement_id": announcementID}).Decode(&removed); err != nil {
 			return mapError(err)
 		}
-		if result.DeletedCount == 0 {
-			return apperror.ErrNotFound
-		}
-		_, err = s.audits().InsertOne(tx, audit)
+		_, err := s.audits().InsertOne(tx, audit)
 		return mapError(err)
 	})
+	return removed, err
+}
+
+func (s *Store) FindAnnouncementByImageID(ctx context.Context, imageID string) (model.Announcement, error) {
+	var item model.Announcement
+	err := s.announcements().FindOne(ctx, bson.M{"images.id": imageID}).Decode(&item)
+	return item, mapError(err)
 }
 
 var _ repository.Store = (*Store)(nil)

@@ -521,8 +521,10 @@ func (s *Store) FindPenaltyByEvidenceID(_ context.Context, evidenceID string) (m
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	for _, penalty := range s.Penalties {
-		if penalty.EvidenceID == evidenceID {
-			return penalty, nil
+		for _, file := range penalty.EvidenceFiles() {
+			if file.ID == evidenceID {
+				return penalty, nil
+			}
 		}
 	}
 	return model.Penalty{}, apperror.ErrNotFound
@@ -688,17 +690,30 @@ func (s *Store) CreateAnnouncementWithAudit(_ context.Context, item model.Announ
 	return nil
 }
 
-func (s *Store) DeleteAnnouncementWithAudit(_ context.Context, announcementID string, audit model.AuditLog) error {
+func (s *Store) DeleteAnnouncementWithAudit(_ context.Context, announcementID string, audit model.AuditLog) (model.Announcement, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i, existing := range s.News {
 		if existing.AnnouncementID == announcementID {
 			s.News = append(s.News[:i], s.News[i+1:]...)
 			s.Audits = append(s.Audits, audit)
-			return nil
+			return existing, nil
 		}
 	}
-	return apperror.ErrNotFound
+	return model.Announcement{}, apperror.ErrNotFound
+}
+
+func (s *Store) FindAnnouncementByImageID(_ context.Context, imageID string) (model.Announcement, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, item := range s.News {
+		for _, image := range item.Images {
+			if image.ID == imageID {
+				return item, nil
+			}
+		}
+	}
+	return model.Announcement{}, apperror.ErrNotFound
 }
 
 func paginate[T any](items []T, page repository.Page) []T {

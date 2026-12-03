@@ -45,23 +45,22 @@ func NewLocal(root string, maxBytes int64) (*Local, error) {
 	return &Local{root: root, maxBytes: maxBytes}, nil
 }
 
-func (l *Local) Save(ctx context.Context, originalName string, reader io.Reader) (File, error) {
-	if err := ctx.Err(); err != nil {
-		return File{}, err
-	}
-	data, err := io.ReadAll(io.LimitReader(reader, l.maxBytes+1))
+// inspect reads an upload, enforces the size limit and accepts only JPEG, PNG and WebP content.
+// It trusts the bytes, never the client-supplied name or content type.
+func inspect(reader io.Reader, maxBytes int64) (data []byte, contentType, extension string, err error) {
+	data, err = io.ReadAll(io.LimitReader(reader, maxBytes+1))
 	if err != nil {
-		return File{}, fmt.Errorf("read evidence: %w", err)
+		return nil, "", "", fmt.Errorf("read evidence: %w", err)
 	}
 	validation := &apperror.ValidationError{}
 	if len(data) == 0 {
 		validation.Add("evidence", "image is empty")
 	}
-	if int64(len(data)) > l.maxBytes {
-		validation.Add("evidence", fmt.Sprintf("image exceeds %d bytes", l.maxBytes))
+	if int64(len(data)) > maxBytes {
+		validation.Add("evidence", fmt.Sprintf("image exceeds %d bytes", maxBytes))
 	}
-	contentType := http.DetectContentType(data)
-	extension := map[string]string{
+	contentType = http.DetectContentType(data)
+	extension = map[string]string{
 		"image/jpeg": ".jpg",
 		"image/png":  ".png",
 		"image/webp": ".webp",
@@ -70,6 +69,17 @@ func (l *Local) Save(ctx context.Context, originalName string, reader io.Reader)
 		validation.Add("evidence", "only JPEG, PNG, and WebP images are allowed")
 	}
 	if err := validation.OrNil(); err != nil {
+		return nil, "", "", err
+	}
+	return data, contentType, extension, nil
+}
+
+func (l *Local) Save(ctx context.Context, originalName string, reader io.Reader) (File, error) {
+	if err := ctx.Err(); err != nil {
+		return File{}, err
+	}
+	data, contentType, extension, err := inspect(reader, l.maxBytes)
+	if err != nil {
 		return File{}, err
 	}
 

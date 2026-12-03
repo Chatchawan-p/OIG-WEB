@@ -33,9 +33,18 @@ type Config struct {
 	SwaggerEnabled      bool
 	EvidenceStoragePath string
 	EvidenceMaxBytes    int64
+	// Google Drive holds new evidence when all four values are set; otherwise the local disk is used.
+	// The refresh token belongs to the Google account that owns the folder.
+	GoogleDriveFolderID     string
+	GoogleDriveClientID     string
+	GoogleDriveClientSecret string
+	GoogleDriveRefreshToken string
 	// AuditRetentionDays is how long audit logs are kept before MongoDB expires them; 0 keeps them forever.
 	AuditRetentionDays int
 }
+
+// DriveEnabled reports whether new evidence goes to Google Drive.
+func (cfg Config) DriveEnabled() bool { return cfg.GoogleDriveFolderID != "" }
 
 func (cfg Config) AllowShortTestPasswords() bool {
 	return cfg.MongoDatabase == "oig_test" && (cfg.AppEnv == "development" || cfg.AppEnv == "test")
@@ -55,6 +64,11 @@ func Load() (Config, error) {
 		PasskeyOrigin:       strings.TrimSpace(os.Getenv("PASSKEY_ORIGIN")),
 		CORSAllowedOrigins:  splitCSV(os.Getenv("CORS_ALLOWED_ORIGINS")),
 		EvidenceStoragePath: valueOrDefault("EVIDENCE_STORAGE_PATH", "data/evidence"),
+
+		GoogleDriveFolderID:     strings.TrimSpace(os.Getenv("GOOGLE_DRIVE_FOLDER_ID")),
+		GoogleDriveClientID:     strings.TrimSpace(os.Getenv("GOOGLE_DRIVE_CLIENT_ID")),
+		GoogleDriveClientSecret: strings.TrimSpace(os.Getenv("GOOGLE_DRIVE_CLIENT_SECRET")),
+		GoogleDriveRefreshToken: strings.TrimSpace(os.Getenv("GOOGLE_DRIVE_REFRESH_TOKEN")),
 	}
 
 	if cfg.AppEnv == "local" {
@@ -78,6 +92,16 @@ func Load() (Config, error) {
 	cfg.AuditRetentionDays, err = strconv.Atoi(valueOrDefault("AUDIT_RETENTION_DAYS", "365"))
 	if err != nil || (cfg.AuditRetentionDays != 0 && (cfg.AuditRetentionDays < MinAuditRetentionDays || cfg.AuditRetentionDays > MaxAuditRetentionDays)) {
 		errs = append(errs, fmt.Errorf("AUDIT_RETENTION_DAYS must be 0 (keep forever) or between %d and %d", MinAuditRetentionDays, MaxAuditRetentionDays))
+	}
+	driveValues := []string{cfg.GoogleDriveFolderID, cfg.GoogleDriveClientID, cfg.GoogleDriveClientSecret, cfg.GoogleDriveRefreshToken}
+	driveSet := 0
+	for _, value := range driveValues {
+		if value != "" {
+			driveSet++
+		}
+	}
+	if driveSet != 0 && driveSet != len(driveValues) {
+		errs = append(errs, errors.New("GOOGLE_DRIVE_FOLDER_ID, GOOGLE_DRIVE_CLIENT_ID, GOOGLE_DRIVE_CLIENT_SECRET and GOOGLE_DRIVE_REFRESH_TOKEN must be set together"))
 	}
 	if strings.TrimSpace(cfg.EvidenceStoragePath) == "" {
 		errs = append(errs, errors.New("EVIDENCE_STORAGE_PATH is required"))

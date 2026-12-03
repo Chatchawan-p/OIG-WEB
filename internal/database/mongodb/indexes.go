@@ -48,6 +48,7 @@ func (db *Database) EnsureIndexes(ctx context.Context) error {
 			{Keys: bson.D{{Key: "member_id", Value: 1}, {Key: "created_at", Value: -1}}, Options: options.Index().SetName("ix_penalties_member_created")},
 			{Keys: bson.D{{Key: "pardoned_at", Value: 1}, {Key: "expires_at", Value: 1}}, Options: options.Index().SetName("ix_penalties_active")},
 			{Keys: bson.D{{Key: "evidence_id", Value: 1}}, Options: options.Index().SetUnique(true).SetSparse(true).SetName("uq_penalties_evidence_id")},
+			{Keys: bson.D{{Key: "evidence.id", Value: 1}}, Options: options.Index().SetUnique(true).SetSparse(true).SetName("uq_penalties_evidence_files_id")},
 		}},
 		{collection: "penalty_types", models: []mongo.IndexModel{
 			{Keys: bson.D{{Key: "type_id", Value: 1}}, Options: options.Index().SetUnique(true).SetName("uq_penalty_types_type_id")},
@@ -61,6 +62,7 @@ func (db *Database) EnsureIndexes(ctx context.Context) error {
 		{collection: "announcements", models: []mongo.IndexModel{
 			{Keys: bson.D{{Key: "announcement_id", Value: 1}}, Options: options.Index().SetUnique(true).SetName("uq_announcements_announcement_id")},
 			{Keys: bson.D{{Key: "created_at", Value: -1}}, Options: options.Index().SetName("ix_announcements_created")},
+			{Keys: bson.D{{Key: "images.id", Value: 1}}, Options: options.Index().SetUnique(true).SetSparse(true).SetName("uq_announcements_image_id")},
 		}},
 		{collection: "audit_logs", models: []mongo.IndexModel{
 			{Keys: bson.D{{Key: "audit_id", Value: 1}}, Options: options.Index().SetUnique(true).SetName("uq_audit_logs_audit_id")},

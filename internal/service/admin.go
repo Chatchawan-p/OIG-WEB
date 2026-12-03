@@ -10,6 +10,7 @@ import (
 
 	"github.com/oig-police/oig-web/internal/apperror"
 	"github.com/oig-police/oig-web/internal/authz"
+	"github.com/oig-police/oig-web/internal/evidence"
 	"github.com/oig-police/oig-web/internal/model"
 	"github.com/oig-police/oig-web/internal/platform/id"
 	"github.com/oig-police/oig-web/internal/repository"
@@ -34,6 +35,14 @@ type AdminService struct {
 	members       repository.MemberRepository
 	policy        *authz.Policy
 	now           Clock
+	// images stores files uploaded with announcements; nil means uploads are unavailable.
+	images evidence.Storage
+}
+
+// WithImageStorage enables announcement image uploads.
+func (s *AdminService) WithImageStorage(storage evidence.Storage) *AdminService {
+	s.images = storage
+	return s
 }
 
 func NewAdminService(store repository.Store, policy *authz.Policy, now Clock) *AdminService {

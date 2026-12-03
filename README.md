@@ -105,5 +105,5 @@ node scripts/build-manual.mjs   # rebuild manual/ (HTML + PDF) from docs/user-ma
 
 - The Apps Script source was reviewed and its rules are recorded in [docs/legacy-migration.md](docs/legacy-migration.md), including the deliberate deviations. The script is not committed because it embeds a Discord client secret and production identifiers; commit a redacted copy as `legacy/google-apps-script.js` and rotate that secret.
 - The Sheets exports were imported into `oig_dev` with `cmd/import-legacy` (see [docs/legacy-migration.md](docs/legacy-migration.md#legacy-data-import-tool-cmdimport-legacy)); keep the CSV files outside the repository.
-- Penalty evidence is stored on the server's disk (`EVIDENCE_STORAGE_PATH`). On Render this needs the persistent disk declared in `render.yaml`; without it the images are lost on every deploy.
+- Penalty evidence (1 to 10 images per penalty) is stored on the server's disk (`EVIDENCE_STORAGE_PATH`), or in a private Google Drive folder when the `GOOGLE_DRIVE_*` settings are set ([docs/google-drive-evidence.md](docs/google-drive-evidence.md)). On Render the persistent disk declared in `render.yaml` is still needed for images saved before Drive was enabled; without a disk they are lost on every deploy.
 - The user manual has no screenshots yet.

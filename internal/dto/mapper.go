@@ -16,14 +16,19 @@ func NameHistoryFromModel(item model.NameHistory) NameHistory {
 }
 
 func PenaltyFromModel(item model.Penalty, now time.Time) Penalty {
-	evidenceURL := ""
-	if item.EvidenceID != "" {
-		evidenceURL = "/api/v1/evidence/" + item.EvidenceID
-	} else if strings.HasPrefix(item.LegacyEvidenceURL, "https://") {
-		// Imported legacy evidence lives on an external host; clients open it directly.
-		evidenceURL = item.LegacyEvidenceURL
+	var evidence []EvidenceRef
+	for _, file := range item.EvidenceFiles() {
+		evidence = append(evidence, EvidenceRef{ID: file.ID, URL: "/api/v1/evidence/" + file.ID})
 	}
-	return Penalty{ID: item.PenaltyID, MemberID: item.MemberID, PoliceID: item.PoliceID, ActionTypeIDs: item.PenaltyTypeIDs, ActionTypes: item.PenaltyTypeNames, Reason: item.Reason, DurationType: string(item.DurationType), Months: item.DurationMonths, StartDate: item.StartsAt, ExpiryDate: item.ExpiresAt, FineAmount: item.FineAmount, EvidenceID: item.EvidenceID, EvidenceURL: evidenceURL, CreatedBy: item.CreatedBy, CreatedAt: item.CreatedAt, PardonedAt: item.PardonedAt, PardonedBy: item.PardonedBy, PardonReason: item.PardonReason, IsActive: item.IsActive(now), IsPermanent: item.IsPermanent()}
+	if len(evidence) == 0 && strings.HasPrefix(item.LegacyEvidenceURL, "https://") {
+		// Imported legacy evidence lives on an external host; clients open it directly.
+		evidence = append(evidence, EvidenceRef{URL: item.LegacyEvidenceURL})
+	}
+	evidenceID, evidenceURL := "", ""
+	if len(evidence) > 0 {
+		evidenceID, evidenceURL = evidence[0].ID, evidence[0].URL
+	}
+	return Penalty{ID: item.PenaltyID, MemberID: item.MemberID, PoliceID: item.PoliceID, ActionTypeIDs: item.PenaltyTypeIDs, ActionTypes: item.PenaltyTypeNames, Reason: item.Reason, DurationType: string(item.DurationType), Months: item.DurationMonths, StartDate: item.StartsAt, ExpiryDate: item.ExpiresAt, FineAmount: item.FineAmount, Evidence: evidence, EvidenceID: evidenceID, EvidenceURL: evidenceURL, CreatedBy: item.CreatedBy, CreatedAt: item.CreatedAt, PardonedAt: item.PardonedAt, PardonedBy: item.PardonedBy, PardonReason: item.PardonReason, IsActive: item.IsActive(now), IsPermanent: item.IsPermanent()}
 }
 
 func PenaltyTypeFromModel(item model.PenaltyType) PenaltyType {
@@ -51,9 +56,11 @@ func AuditFromModel(item model.AuditLog) AuditLog {
 }
 
 func AnnouncementFromModel(item model.Announcement) Announcement {
-	images := item.ImageURLs
-	if images == nil {
-		images = []string{}
+	// Uploaded images come first (served through the API), then the linked ones.
+	images := []string{}
+	for _, file := range item.Images {
+		images = append(images, "/api/v1/announcement-images/"+file.ID)
 	}
+	images = append(images, item.ImageURLs...)
 	return Announcement{ID: item.AnnouncementID, Title: item.Title, Content: item.Content, ImageURLs: images, AuthorID: item.AuthorID, AuthorName: item.AuthorName, AuthorRole: string(item.AuthorRole), CreatedAt: item.CreatedAt}
 }

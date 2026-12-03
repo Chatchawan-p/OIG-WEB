@@ -110,7 +110,9 @@ type AuditRepository interface {
 type AnnouncementRepository interface {
 	ListAnnouncements(context.Context, Page) ([]model.Announcement, int64, error)
 	CreateAnnouncementWithAudit(context.Context, model.Announcement, model.AuditLog) error
-	DeleteAnnouncementWithAudit(context.Context, string, model.AuditLog) error
+	// DeleteAnnouncementWithAudit returns the removed announcement so its stored images can be cleaned up.
+	DeleteAnnouncementWithAudit(context.Context, string, model.AuditLog) (model.Announcement, error)
+	FindAnnouncementByImageID(context.Context, string) (model.Announcement, error)
 }
 
 type OptionRepository interface {

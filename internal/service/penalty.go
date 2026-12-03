@@ -24,8 +24,16 @@ type PenaltyCommand struct {
 	StartDate     string
 	EndDate       string
 	FineAmount    *int64
-	EvidenceName  string
-	Evidence      io.Reader
+	Evidence      []EvidenceUpload
+}
+
+// MaxEvidenceFiles is how many images one penalty may carry.
+const MaxEvidenceFiles = 10
+
+// EvidenceUpload is one image of a new penalty. The service validates its content.
+type EvidenceUpload struct {
+	Name   string
+	Reader io.Reader
 }
 
 type PenaltyCreation struct {
@@ -205,8 +213,10 @@ func (s *PenaltyService) Create(ctx context.Context, actor model.User, command P
 	if command.FineAmount != nil && *command.FineAmount < 0 {
 		validation.Add("fineAmount", "must not be negative")
 	}
-	if command.Evidence == nil {
-		validation.Add("evidence", "image is required")
+	if len(command.Evidence) == 0 {
+		validation.Add("evidence", "at least one image is required")
+	} else if len(command.Evidence) > MaxEvidenceFiles {
+		validation.Add("evidence", fmt.Sprintf("at most %d images are allowed", MaxEvidenceFiles))
 	}
 
 	now := s.now()
@@ -295,16 +305,22 @@ func (s *PenaltyService) Create(ctx context.Context, actor model.User, command P
 		return PenaltyCreation{}, &apperror.ValidationError{Details: []apperror.FieldError{{Field: "fineAmount", Message: "is required and must be greater than zero for fine penalties"}}}
 	}
 
-	stored, err := s.evidence.Save(ctx, command.EvidenceName, command.Evidence)
-	if err != nil {
-		return PenaltyCreation{}, err
-	}
+	var stored []model.EvidenceFile
 	cleanupEvidence := true
 	defer func() {
 		if cleanupEvidence {
-			_ = s.evidence.Delete(context.Background(), stored.Path)
+			for _, file := range stored {
+				_ = s.evidence.Delete(context.Background(), file.Path)
+			}
 		}
 	}()
+	for _, upload := range command.Evidence {
+		saved, err := s.evidence.Save(ctx, upload.Name, upload.Reader)
+		if err != nil {
+			return PenaltyCreation{}, err
+		}
+		stored = append(stored, model.EvidenceFile{ID: saved.ID, Path: saved.Path, Type: saved.ContentType, Name: saved.OriginalName})
+	}
 	penaltyID, err := id.New("pen")
 	if err != nil {
 		return PenaltyCreation{}, err
@@ -313,7 +329,7 @@ func (s *PenaltyService) Create(ctx context.Context, actor model.User, command P
 		PenaltyID: penaltyID, MemberID: member.MemberID, PoliceID: member.PoliceID,
 		PenaltyTypeIDs: resolvedIDs, PenaltyTypeNames: orderedNames, Reason: command.Reason,
 		DurationType: duration, DurationMonths: command.Months, StartsAt: startsAt, ExpiresAt: expiresAt,
-		EvidenceID: stored.ID, EvidencePath: stored.Path, EvidenceType: stored.ContentType, EvidenceName: stored.OriginalName,
+		Evidence:   stored,
 		FineAmount: command.FineAmount, Flags: &flags.snapshot, CreatedBy: actor.UserID, CreatedAt: now,
 	}
 	audit, err := newAudit(actor, "penalty.created", "penalty", penaltyID, fmt.Sprintf("ลงโทษ %s (%s) เหตุผล: %s", member.PoliceID, strings.Join(orderedNames, " + "), shortText(command.Reason, 200)), now)
@@ -409,11 +425,17 @@ func (s *PenaltyService) Evidence(ctx context.Context, actor model.User, evidenc
 	if err != nil {
 		return nil, "", "", err
 	}
-	reader, err := s.evidence.Open(ctx, penalty.EvidencePath)
-	if err != nil {
-		return nil, "", "", err
+	for _, file := range penalty.EvidenceFiles() {
+		if file.ID != evidenceID {
+			continue
+		}
+		reader, err := s.evidence.Open(ctx, file.Path)
+		if err != nil {
+			return nil, "", "", err
+		}
+		return reader, file.Type, file.Name, nil
 	}
-	return reader, penalty.EvidenceType, penalty.EvidenceName, nil
+	return nil, "", "", apperror.ErrNotFound
 }
 
 func (s *PenaltyService) ActiveCount(penalties []model.Penalty, at time.Time) int {
