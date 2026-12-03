@@ -31,12 +31,13 @@ type AdminService struct {
 	audits        repository.AuditRepository
 	metadata      repository.MetadataRepository
 	announcements repository.AnnouncementRepository
+	members       repository.MemberRepository
 	policy        *authz.Policy
 	now           Clock
 }
 
 func NewAdminService(store repository.Store, policy *authz.Policy, now Clock) *AdminService {
-	return &AdminService{permissions: store, options: store, users: store, catalog: store, audits: store, metadata: store, announcements: store, policy: policy, now: now}
+	return &AdminService{permissions: store, options: store, users: store, catalog: store, audits: store, metadata: store, announcements: store, members: store, policy: policy, now: now}
 }
 
 func validateRule(command RuleCommand) (RuleCommand, error) {

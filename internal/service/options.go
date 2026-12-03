@@ -24,6 +24,9 @@ const (
 	OptionUnit          = "unit"
 	// OptionGenerationRange lists the ranges of the roster's "generation range" filter ("1-50", "201+").
 	OptionGenerationRange = "generationRange"
+	// OptionEmploymentStatus lists the extra employment statuses the Owner adds beside the three built-in ones
+	// (รับราชการ, พักราชการ, ปลดราชการ). Each entry says whether it means the person has left service.
+	OptionEmploymentStatus = "employmentStatus"
 )
 
 const (
@@ -51,6 +54,20 @@ var optionSpecs = []optionSpec{
 	{OptionUnit, "หน่วย", 200, []string{"DOA", "Detective", "Paramedic", "S.W.A.T", "จเรตำรวจ"}, nil},
 	// Keep appending here: optionSpecs[2] (department) is addressed by index.
 	{OptionGenerationRange, "ช่วงรุ่น", 20, []string{"1-50", "51-100", "101-200", "201+"}, validateGenerationRange},
+	{OptionEmploymentStatus, "สถานะปฏิบัติงาน", 50, []string{}, validateEmploymentStatusName},
+}
+
+// builtInEmploymentLabels are the names of the three built-in statuses, as stored and as the forms show them.
+var builtInEmploymentLabels = []string{model.EmploymentActive, model.EmploymentSuspended, model.EmploymentDismissed, "รับราชการอยู่"}
+
+// validateEmploymentStatusName refuses the built-in statuses, which can be neither added again nor removed.
+func validateEmploymentStatusName(name string) string {
+	for _, builtIn := range builtInEmploymentLabels {
+		if strings.EqualFold(name, builtIn) {
+			return "is a built-in status"
+		}
+	}
+	return ""
 }
 
 var generationRangePattern = regexp.MustCompile(`^(\d{1,6})(?:(\+)|-(\d{1,6}))?$`)
@@ -136,6 +153,8 @@ type OptionItemChange struct {
 	Name    string
 	NewName *string
 	Image   *string
+	// Ends, when set, changes whether an employment status means the person left service.
+	Ends *bool
 }
 
 // OptionListChange is a partial update: only the entries that changed travel, not the whole list.
@@ -211,6 +230,11 @@ func (s *AdminService) saveOptionList(ctx context.Context, actor model.User, spe
 	if slices.Equal(previous.Items, cleaned) {
 		return optionView(spec, previous), nil
 	}
+	if spec.Kind == OptionEmploymentStatus {
+		if err := s.ensureStatusesUnused(ctx, previous.Items, cleaned); err != nil {
+			return OptionListView{}, err
+		}
+	}
 	now := s.now().UTC()
 	item := model.OptionList{Kind: spec.Kind, Items: cleaned, Revision: revision + 1, UpdatedAt: now}
 	audit, err := newAudit(actor, "options.changed", "option_list", spec.Kind, optionChangeDescription(spec, previous.Items, cleaned), now)
@@ -264,6 +288,9 @@ func applyOptionChange(current []model.OptionItem, change OptionListChange) ([]m
 		}
 		if edit.Image != nil {
 			items[index].Image = *edit.Image
+		}
+		if edit.Ends != nil {
+			items[index].Ends = *edit.Ends
 		}
 	}
 	items = append(items, change.Add...)
@@ -326,7 +353,7 @@ func cleanOptionItems(spec optionSpec, items []model.OptionItem) ([]model.Option
 				continue
 			}
 		}
-		cleaned = append(cleaned, model.OptionItem{Name: name, Image: image})
+		cleaned = append(cleaned, model.OptionItem{Name: name, Image: image, Ends: raw.Ends && spec.Kind == OptionEmploymentStatus})
 	}
 	if err := validation.OrNil(); err != nil {
 		return nil, err
@@ -373,7 +400,7 @@ func optionChangeDescription(spec optionSpec, before, after []model.OptionItem) 
 		old[item.Name] = item
 	}
 	kept := make(map[string]struct{}, len(after))
-	var added, removed, images []string
+	var added, removed, images, retyped []string
 	for _, item := range after {
 		kept[item.Name] = struct{}{}
 		previous, existed := old[item.Name]
@@ -382,6 +409,8 @@ func optionChangeDescription(spec optionSpec, before, after []model.OptionItem) 
 			added = append(added, item.Name)
 		case previous.Image != item.Image:
 			images = append(images, item.Name)
+		case previous.Ends != item.Ends:
+			retyped = append(retyped, item.Name)
 		}
 	}
 	for _, item := range before {
@@ -398,6 +427,9 @@ func optionChangeDescription(spec optionSpec, before, after []model.OptionItem) 
 	}
 	if len(images) > 0 {
 		parts = append(parts, "เปลี่ยนรูป "+strings.Join(images, ", "))
+	}
+	if len(retyped) > 0 {
+		parts = append(parts, "เปลี่ยนชนิด "+strings.Join(retyped, ", "))
 	}
 	if len(parts) == 0 {
 		parts = append(parts, "จัดลำดับใหม่")

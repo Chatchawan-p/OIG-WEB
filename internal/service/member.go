@@ -16,13 +16,7 @@ import (
 
 const defaultEmploymentStatus = model.EmploymentActive
 
-const employmentStatusMessage = "must be รับราชการ, พักราชการ, or ปลดราชการ"
-
-var allowedEmploymentStatuses = map[string]struct{}{
-	model.EmploymentActive:    {},
-	model.EmploymentSuspended: {},
-	model.EmploymentDismissed: {},
-}
+const employmentStatusMessage = "must be รับราชการ, พักราชการ, ปลดราชการ, or a status added in the form options"
 
 type MemberCommand struct {
 	PoliceID         string
@@ -53,6 +47,7 @@ type MemberService struct {
 
 type memberStore interface {
 	repository.MemberRepository
+	repository.OptionRepository
 	RecalculateMemberPenaltyCount(context.Context, string, time.Time) (int, error)
 	RecalculateAllPenaltyCounts(context.Context, time.Time) error
 }
@@ -126,9 +121,6 @@ func validateMemberCommand(command MemberCommand) (MemberCommand, error) {
 	if command.EmploymentStatus == "" {
 		command.EmploymentStatus = defaultEmploymentStatus
 	}
-	if _, ok := allowedEmploymentStatuses[command.EmploymentStatus]; !ok {
-		validation.Add("employmentStatus", employmentStatusMessage)
-	}
 	return command, validation.OrNil()
 }
 
@@ -174,6 +166,9 @@ func (s *MemberService) Create(ctx context.Context, actor model.User, command Me
 	if err != nil {
 		return model.PoliceMember{}, err
 	}
+	if err := employmentStatusError(ctx, s.repo, command.EmploymentStatus); err != nil {
+		return model.PoliceMember{}, err
+	}
 	memberID, err := id.New("mem")
 	if err != nil {
 		return model.PoliceMember{}, err
@@ -206,6 +201,9 @@ func (s *MemberService) BulkCreate(ctx context.Context, actor model.User, comman
 	now := s.now()
 	for i, raw := range commands {
 		command, err := validateNewMemberCommand(raw)
+		if err == nil {
+			err = employmentStatusError(ctx, s.repo, command.EmploymentStatus)
+		}
 		if err != nil {
 			var validation *apperror.ValidationError
 			if errors.As(err, &validation) {
@@ -310,8 +308,8 @@ func (s *MemberService) UpdateStatus(ctx context.Context, actor model.User, memb
 		return model.PoliceMember{}, apperror.ErrForbidden
 	}
 	status = strings.TrimSpace(status)
-	if _, ok := allowedEmploymentStatuses[status]; !ok {
-		return model.PoliceMember{}, &apperror.ValidationError{Details: []apperror.FieldError{{Field: "employmentStatus", Message: employmentStatusMessage}}}
+	if err := employmentStatusError(ctx, s.repo, status); err != nil {
+		return model.PoliceMember{}, err
 	}
 	current, err := s.repo.FindMemberByID(ctx, memberID)
 	if err != nil {

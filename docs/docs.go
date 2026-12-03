@@ -3348,6 +3348,11 @@ const docTemplate = `{
         "dto.OptionItem": {
             "type": "object",
             "properties": {
+                "ends": {
+                    "description": "Ends applies to the employmentStatus list only: true when the status means the person left service.",
+                    "type": "boolean",
+                    "example": false
+                },
                 "image": {
                     "type": "string",
                     "example": "data:image/webp;base64,UklGR..."
@@ -3364,6 +3369,10 @@ const docTemplate = `{
                 "name"
             ],
             "properties": {
+                "ends": {
+                    "type": "boolean",
+                    "example": true
+                },
                 "image": {
                     "type": "string",
                     "example": "data:image/webp;base64,UklGR..."
@@ -3400,7 +3409,8 @@ const docTemplate = `{
                         "medicalPrefix",
                         "department",
                         "unit",
-                        "generationRange"
+                        "generationRange",
+                        "employmentStatus"
                     ],
                     "example": "unit"
                 },

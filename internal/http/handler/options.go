@@ -70,16 +70,16 @@ func (h *AdminHandler) UpdateOptionList(c *gin.Context) {
 	if partial {
 		change := service.OptionListChange{Remove: body.Remove, Order: body.Order}
 		for _, entry := range body.Update {
-			change.Update = append(change.Update, service.OptionItemChange{Name: entry.Name, NewName: entry.NewName, Image: entry.Image})
+			change.Update = append(change.Update, service.OptionItemChange{Name: entry.Name, NewName: entry.NewName, Image: entry.Image, Ends: entry.Ends})
 		}
 		for _, entry := range body.Add {
-			change.Add = append(change.Add, model.OptionItem{Name: entry.Name, Image: entry.Image})
+			change.Add = append(change.Add, model.OptionItem{Name: entry.Name, Image: entry.Image, Ends: entry.Ends})
 		}
 		item, err = h.service.PatchOptionList(c.Request.Context(), actor, c.Param("kind"), change, *body.Revision)
 	} else {
 		items := make([]model.OptionItem, 0, len(body.Items))
 		for _, entry := range body.Items {
-			items = append(items, model.OptionItem{Name: entry.Name, Image: entry.Image})
+			items = append(items, model.OptionItem{Name: entry.Name, Image: entry.Image, Ends: entry.Ends})
 		}
 		item, err = h.service.UpdateOptionList(c.Request.Context(), actor, c.Param("kind"), items, *body.Revision)
 	}
@@ -93,7 +93,7 @@ func (h *AdminHandler) UpdateOptionList(c *gin.Context) {
 func optionListDTO(item service.OptionListView) dto.OptionList {
 	items := make([]dto.OptionItem, 0, len(item.Items))
 	for _, entry := range item.Items {
-		items = append(items, dto.OptionItem{Name: entry.Name, Image: entry.Image})
+		items = append(items, dto.OptionItem{Name: entry.Name, Image: entry.Image, Ends: entry.Ends})
 	}
 	return dto.OptionList{Kind: item.Kind, Label: item.Label, Revision: item.Revision, Items: items, Defaults: item.Defaults}
 }

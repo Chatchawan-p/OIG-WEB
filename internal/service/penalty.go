@@ -52,6 +52,7 @@ type PenaltyService struct {
 type penaltyStore interface {
 	repository.PenaltyRepository
 	repository.MemberRepository
+	repository.OptionRepository
 }
 
 func NewPenaltyService(repo penaltyStore, evidenceStore evidence.Storage, policy *authz.Policy, now Clock) *PenaltyService {
@@ -328,10 +329,14 @@ func (s *PenaltyService) Create(ctx context.Context, actor model.User, command P
 }
 
 // suspendIfOrdered applies the legacy rule that a penalty containing พักราชการ moves
-// the member to พักราชการ. It never overrides a dismissal. The penalty is already
-// committed, so a failure here is reported through the result flag, not as an error.
+// the member to พักราชการ. It never overrides a dismissal, and leaves alone a status the Owner marked as having
+// left service. The penalty is already committed, so a failure here is reported through the result flag, not as
+// an error.
 func (s *PenaltyService) suspendIfOrdered(ctx context.Context, actor model.User, member model.PoliceMember, penalty model.Penalty, now time.Time) bool {
-	if !penalty.IsSuspension() || member.EmploymentStatus != model.EmploymentActive {
+	if !penalty.IsSuspension() {
+		return false
+	}
+	if working, err := worksLikeActive(ctx, s.repo, member.EmploymentStatus); err != nil || !working {
 		return false
 	}
 	audit, err := newAudit(actor, "member.status_changed", "police_member", member.MemberID, fmt.Sprintf("ปรับสถานะ %s เป็น %s ตามบทลงโทษที่เลือก", member.PoliceID, model.EmploymentSuspended), now)

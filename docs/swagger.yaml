@@ -308,6 +308,11 @@ definitions:
     type: object
   dto.OptionItem:
     properties:
+      ends:
+        description: 'Ends applies to the employmentStatus list only: true when the
+          status means the person left service.'
+        example: false
+        type: boolean
       image:
         example: data:image/webp;base64,UklGR...
         type: string
@@ -317,6 +322,9 @@ definitions:
     type: object
   dto.OptionItemUpdate:
     properties:
+      ends:
+        example: true
+        type: boolean
       image:
         example: data:image/webp;base64,UklGR...
         type: string
@@ -346,6 +354,7 @@ definitions:
         - department
         - unit
         - generationRange
+        - employmentStatus
         example: unit
         type: string
       label:

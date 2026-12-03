@@ -67,6 +67,9 @@ type RolePermissions struct {
 type OptionItem struct {
 	Name  string `bson:"name"`
 	Image string `bson:"image,omitempty"`
+	// Ends is used only by the employment status list: true when the status means the person has left
+	// service, false when they are still working.
+	Ends bool `bson:"ends,omitempty"`
 }
 
 // OptionList is an Owner-managed list of choices offered in the member forms.

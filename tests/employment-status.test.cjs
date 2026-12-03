@@ -1,0 +1,77 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { resolve } = require('node:path');
+const { test } = require('node:test');
+const { createContext, runInContext } = require('node:vm');
+
+const html = readFileSync(resolve(__dirname, '../index.html'), 'utf8');
+// Employment-status helpers: from the STATUS_KIND constant up to the select refresher.
+const statusHelpers = html.slice(html.indexOf("    const STATUS_KIND = 'employmentStatus';"), html.indexOf('    // Generation ranges are stored as'));
+// The editor's pure helpers: the dirty check and the smallest PATCH body.
+const dirtyCheck = html.slice(html.indexOf('    function optionIsDirty('), html.indexOf('    function optionThumbHtml('));
+const delta = html.slice(html.indexOf('    function optionDelta('), html.indexOf("    optionKindSelect.addEventListener('change'"));
+
+function sandbox(formOptions) {
+    const context = createContext({
+        formOptions,
+        // The vm context has no DOM: a minimal Option that records the extra marker.
+        Option: function Option(text, value) { return { text, value, extra: false, setAttribute() { this.extra = true; } }; },
+        optionListOf: kind => formOptions?.find(list => list.kind === kind)
+    });
+    runInContext(`${statusHelpers}\n${dirtyCheck}\n${delta}\nthis.employmentInfo = employmentInfo; this.optionDelta = optionDelta; this.optionIsDirty = optionIsDirty; this.fillStatusSelect = fillStatusSelect;`, context);
+    return context;
+}
+
+const lists = [{ kind: 'employmentStatus', items: [{ name: 'ลาออก', ends: true }, { name: 'ฝึกงาน' }] }];
+
+test('built-in statuses keep their meaning and extras follow their own type', () => {
+    const { employmentInfo } = sandbox(lists);
+    assert.deepEqual({ ...employmentInfo('รับราชการ') }, { name: 'รับราชการ', label: 'รับราชการอยู่', tone: 'active', ended: false });
+    assert.equal(employmentInfo('พักราชการ').tone, 'suspended');
+    assert.equal(employmentInfo('ปลดราชการ').ended, true);
+    assert.equal(employmentInfo('').tone, 'active');
+    assert.deepEqual({ ...employmentInfo('ลาออก') }, { name: 'ลาออก', label: 'ลาออก', tone: 'ended', ended: true });
+    assert.deepEqual({ ...employmentInfo('ฝึกงาน') }, { name: 'ฝึกงาน', label: 'ฝึกงาน', tone: 'other', ended: false });
+    // An unknown or not-yet-loaded status is still shown as saved, never as ended.
+    assert.deepEqual({ ...sandbox(null).employmentInfo('เกษียณ') }, { name: 'เกษียณ', label: 'เกษียณ', tone: 'other', ended: false });
+});
+
+test('the editor sends the "ends service" flag for new statuses and for changes only', () => {
+    const { optionDelta, optionIsDirty } = sandbox(lists);
+    const saved = lists[0].items;
+    const same = [{ name: 'ลาออก', image: '', orig: 'ลาออก', ends: true }, { name: 'ฝึกงาน', image: '', orig: 'ฝึกงาน', ends: false }];
+    assert.equal(optionIsDirty('employmentStatus', same), false);
+    assert.deepEqual({ ...optionDelta(saved, same) }, {});
+
+    const flipped = [same[0], { ...same[1], ends: true }];
+    assert.equal(optionIsDirty('employmentStatus', flipped), true);
+    assert.equal(JSON.stringify(optionDelta(saved, flipped)), JSON.stringify({ update: [{ name: 'ฝึกงาน', ends: true }] }));
+
+    const added = [...same, { name: 'เกษียณ', image: '', orig: '', ends: true }, { name: 'ทดลองงาน', image: '', orig: '', ends: false }];
+    assert.equal(JSON.stringify(optionDelta(saved, added)), JSON.stringify({ add: [{ name: 'เกษียณ', ends: true }, { name: 'ทดลองงาน' }] }));
+});
+
+test('the ends flag does not make other lists look edited', () => {
+    const { optionIsDirty } = sandbox([{ kind: 'rank', items: [{ name: 'พล.ต.ต.' }] }]);
+    assert.equal(optionIsDirty('rank', [{ name: 'พล.ต.ต.', image: '', orig: 'พล.ต.ต.', ends: true }]), false);
+});
+
+test('status selects keep the built-ins, swap the extras and keep the selection', () => {
+    const { fillStatusSelect } = sandbox(lists);
+    const options = [{ value: '', dataset: {} }, { value: 'รับราชการ' }, { value: 'พักราชการ' }, { value: 'ปลดราชการ' }].map(o => ({ ...o, extra: false }));
+    const select = {
+        id: 'filterEmployment',
+        value: 'ฝึกงาน',
+        options,
+        querySelectorAll: () => options.filter(o => o.extra).map(o => ({ remove: () => options.splice(options.indexOf(o), 1) })),
+        add: option => options.push(option)
+    };
+    fillStatusSelect(select, lists[0].items);
+    assert.deepEqual(options.map(o => o.value), ['', 'รับราชการ', 'พักราชการ', 'ปลดราชการ', 'ลาออก', 'ฝึกงาน']);
+    assert.equal(select.value, 'ฝึกงาน');
+    // A filter falls back to "all" when its status is no longer offered.
+    select.value = 'เกษียณ';
+    fillStatusSelect(select, lists[0].items);
+    assert.equal(select.value, '');
+});
+

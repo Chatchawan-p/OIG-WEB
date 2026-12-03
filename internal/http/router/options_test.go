@@ -35,11 +35,12 @@ func TestOwnerManagesFormOptionLists(t *testing.T) {
 			Items    []struct{ Name string }
 		}
 	}
-	if err := json.Unmarshal([]byte(listing), &parsed); err != nil || len(parsed.Data) != 5 {
+	if err := json.Unmarshal([]byte(listing), &parsed); err != nil || len(parsed.Data) != 6 {
 		t.Fatalf("unexpected listing: %s", listing)
 	}
 	for _, list := range parsed.Data {
-		if list.Revision != 0 || len(list.Items) == 0 {
+		// The employment status list holds only the extras the Owner adds, so it starts empty.
+		if list.Revision != 0 || (len(list.Items) == 0 && list.Kind != "employmentStatus") {
 			t.Fatalf("%s should start with its defaults: %+v", list.Kind, list)
 		}
 	}
@@ -184,4 +185,36 @@ func TestOptionPatchSwapsNamesAgainstTheOriginalList(t *testing.T) {
 		t.Fatalf("swap did not resolve against the original names: %s", body)
 	}
 	patch(`{"revision":2,"update":[{"name":"A","image":""},{"name":"a","newName":"Z"}]}`, http.StatusBadRequest)
+}
+
+func TestOwnerAddsEmploymentStatusesAndInUseOnesAreProtected(t *testing.T) {
+	engine, ownerToken, store := buildAPITestFixture(t, model.RoleOwner)
+	call := func(method, path, body string, want int) string {
+		t.Helper()
+		response := doJSON(engine, method, path, ownerToken, body)
+		if response.Code != want {
+			t.Fatalf("%s %s returned %d, want %d: %s", method, path, response.Code, want, response.Body)
+		}
+		return response.Body.String()
+	}
+	const statuses = "/api/v1/options/employmentStatus"
+
+	// Built-in statuses cannot be added again.
+	for _, builtIn := range []string{"รับราชการ", "พักราชการ", "ปลดราชการ"} {
+		call(http.MethodPatch, statuses, `{"revision":0,"add":[{"name":"`+builtIn+`"}]}`, http.StatusBadRequest)
+	}
+	saved := call(http.MethodPatch, statuses, `{"revision":0,"add":[{"name":"ลาออก","ends":true},{"name":"ฝึกงาน"}]}`, http.StatusOK)
+	if !strings.Contains(saved, `{"name":"ลาออก","ends":true}`) || !strings.Contains(saved, `{"name":"ฝึกงาน"}`) {
+		t.Fatalf("unexpected saved statuses: %s", saved)
+	}
+
+	// A member can be given an added status over the API, and the status cannot then be removed.
+	store.SeedMembers(model.PoliceMember{MemberID: "mem_x", PoliceID: "670009", Generation: 67, FullName: "Officer", EmploymentStatus: model.EmploymentActive})
+	call(http.MethodPatch, "/api/v1/members/mem_x/status", `{"employmentStatus":"ลาออก"}`, http.StatusOK)
+	call(http.MethodPatch, "/api/v1/members/mem_x/status", `{"employmentStatus":"ไม่มีอยู่จริง"}`, http.StatusBadRequest)
+	refused := call(http.MethodPatch, statuses, `{"revision":1,"remove":["ลาออก"]}`, http.StatusBadRequest)
+	if !strings.Contains(refused, "still used by 1 member") {
+		t.Fatalf("the refusal does not say why: %s", refused)
+	}
+	call(http.MethodPatch, statuses, `{"revision":1,"remove":["ฝึกงาน"]}`, http.StatusOK)
 }

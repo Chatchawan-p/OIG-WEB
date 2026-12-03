@@ -972,6 +972,7 @@
                     <button type="button" role="tab" data-kind="department" aria-selected="false" class="opt-tab">สังกัด<span class="opt-dot" aria-hidden="true"></span></button>
                     <button type="button" role="tab" data-kind="unit" aria-selected="false" class="opt-tab">หน่วย<span class="opt-dot" aria-hidden="true"></span></button>
                     <button type="button" role="tab" data-kind="generationRange" aria-selected="false" class="opt-tab">ช่วงรุ่น<span class="opt-dot" aria-hidden="true"></span></button>
+                    <button type="button" role="tab" data-kind="employmentStatus" aria-selected="false" class="opt-tab">สถานะปฏิบัติงาน<span class="opt-dot" aria-hidden="true"></span></button>
                 </div>
                 <select id="option-list-select" data-native hidden aria-hidden="true" tabindex="-1">
                     <option value="rank">ยศ</option>
@@ -979,6 +980,7 @@
                     <option value="department">สังกัด</option>
                     <option value="unit">หน่วย</option>
                     <option value="generationRange">ช่วงรุ่น</option>
+                    <option value="employmentStatus">สถานะปฏิบัติงาน</option>
                 </select>
                 <form id="option-list-form">
                     <div class="mb-3 flex flex-wrap items-center gap-2">
@@ -987,6 +989,14 @@
                             <input id="option-list-search" type="search" autocomplete="off" placeholder="ค้นหาในรายการ" aria-label="ค้นหาในรายการ" class="w-full rounded-lg border border-slate-300 py-2 pl-8 pr-3 text-sm">
                         </div>
                         <span id="option-list-count" class="ml-auto rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600"></span>
+                    </div>
+                    <div id="option-list-builtin" class="mb-3 hidden rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-600">
+                        <p class="mb-1.5 font-bold text-slate-700"><i class="fa-solid fa-lock mr-1 text-slate-400" aria-hidden="true"></i>สถานะที่ระบบมีให้ (แก้ไขหรือลบไม่ได้)</p>
+                        <div class="flex flex-wrap gap-1.5">
+                            <span class="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700">รับราชการ</span>
+                            <span class="rounded-md border border-purple-200 bg-purple-50 px-2 py-0.5 font-bold text-purple-700">พักราชการ</span>
+                            <span class="rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 font-bold text-rose-700">ปลดราชการ</span>
+                        </div>
                     </div>
                     <ol id="option-list-rows" class="grid grid-cols-1 gap-2 lg:grid-cols-2" aria-label="ตัวเลือกที่เลือก"></ol>
                     <p id="option-list-empty" class="hidden py-3 text-center text-sm text-slate-500">ยังไม่มีตัวเลือก ฟอร์มจะมีเฉพาะช่อง "ไม่ระบุ"</p>
@@ -997,6 +1007,7 @@
                         <button type="button" id="option-list-add" class="shrink-0 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 px-4 py-2 text-sm font-bold text-navy"><i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>เพิ่ม</button>
                     </div>
                     <p id="option-list-range-hint" class="mt-2 hidden text-xs text-slate-500"><i class="fa-solid fa-layer-group mr-1" aria-hidden="true"></i>พิมพ์เป็นตัวเลข เช่น <b>1-50</b> (รุ่น 1 ถึง 50), <b>201+</b> (รุ่น 201 ขึ้นไป) หรือ <b>12</b> (รุ่นเดียว) แล้วระบบจะแสดงในตัวกรอง "ช่วงรุ่น" ของหน้ารายชื่อ</p>
+                    <p id="option-list-status-hint" class="mt-2 hidden text-xs text-slate-500"><i class="fa-solid fa-circle-info mr-1" aria-hidden="true"></i>ติ๊ก <b>พ้นจากราชการ</b> สำหรับสถานะที่ไม่ได้ปฏิบัติงานแล้ว เช่น ลาออก เกษียณ (จะแสดงเป็นสถานะสิ้นสุด และมีปุ่มดึงกลับ) ไม่ติ๊กสำหรับสถานะที่ยังปฏิบัติงานอยู่ เช่น ฝึกงาน สถานะที่ยังมีสมาชิกใช้อยู่จะลบหรือเปลี่ยนชื่อไม่ได้ ต้องย้ายสมาชิกไปสถานะอื่นก่อน</p>
                     <p id="option-list-image-hint" class="mt-2 text-xs text-slate-500"><i class="fa-regular fa-image mr-1" aria-hidden="true"></i>กดที่รูปหน้าชื่อเพื่อใส่หรือเปลี่ยนรูป (ย่อให้อัตโนมัติ) ใช้แสดงในรายการเลือกและแถวรายชื่อ</p>
                     <div class="opt-savebar flex flex-wrap items-center justify-between gap-3">
                         <p id="option-list-status" class="text-sm text-slate-600" role="status"></p>
@@ -3044,6 +3055,39 @@
         unit: ['select[name="unit"]', '#e_unit', '#filterUnit'],
         generationRange: ['#filterGenRange']
     };
+    // Employment status: the three built-ins are fixed in the HTML; the Owner's extras are appended after them.
+    const STATUS_KIND = 'employmentStatus';
+    const STATUS_SELECTS = ['#filterEmployment', 'select[name="empStatus"]', '#e_status'];
+    const STATUS_TONES = {
+        active: { chip: 'text-emerald-600 border-emerald-500 bg-emerald-50', soft: 'text-emerald-700 bg-emerald-50 border-emerald-300' },
+        suspended: { chip: 'text-purple-600 border-purple-500 bg-purple-50', soft: 'text-purple-700 bg-purple-50 border-purple-300' },
+        ended: { chip: 'text-rose-600 border-rose-500 bg-rose-50', soft: 'text-rose-700 bg-rose-50 border-rose-300' },
+        other: { chip: 'text-sky-700 border-sky-500 bg-sky-50', soft: 'text-sky-700 bg-sky-50 border-sky-300' }
+    };
+    // What a stored employment status means: its label, colour and whether it ends service.
+    // Anything that is neither a built-in nor an added status is shown as it was saved.
+    function employmentInfo(status) {
+        const name = String(status ?? '').trim() || 'รับราชการ';
+        if (name === 'รับราชการ') return { name, label: 'รับราชการอยู่', tone: 'active', ended: false };
+        if (name === 'พักราชการ') return { name, label: name, tone: 'suspended', ended: false };
+        if (name === 'ปลดราชการ') return { name, label: name, tone: 'ended', ended: true };
+        const extra = formOptions?.find(list => list.kind === STATUS_KIND)?.items.find(item => item.name.toLowerCase() === name.toLowerCase());
+        const ended = !!extra?.ends;
+        return { name: extra?.name || name, label: extra?.name || name, tone: ended ? 'ended' : 'other', ended };
+    }
+    // Keep the three built-in <option>s, replace the extras after them, and keep what was selected.
+    function fillStatusSelect(select, extras) {
+        if (!select) return;
+        const previous = select.value;
+        select.querySelectorAll('option[data-extra], option[data-legacy]').forEach(o => o.remove());
+        extras.forEach(item => {
+            const option = new Option(item.name, item.name);
+            option.setAttribute('data-extra', '');
+            select.add(option);
+        });
+        if ([...select.options].some(o => o.value === previous)) select.value = previous;
+        else if (select.id === 'filterEmployment') select.value = '';
+    }
     // Generation ranges are stored as "1-50" / "201+" / "12"; the filter and the editor show them in words.
     const RANGE_KIND = 'generationRange';
     function generationRangeLabel(value) {
@@ -3087,11 +3131,15 @@
     function applyFormOptions() {
         if (!formOptions) return;
         const images = new Map();
-        formOptions.filter(list => list.kind !== RANGE_KIND).forEach(list => list.items.forEach(item => { if (item.image) images.set(item.name.toLowerCase(), item.image); }));
+        formOptions.filter(list => list.kind !== RANGE_KIND && list.kind !== STATUS_KIND).forEach(list => list.items.forEach(item => { if (item.image) images.set(item.name.toLowerCase(), item.image); }));
         const imagesChanged = images.size !== customBadges.size || [...images].some(([k, v]) => customBadges.get(k) !== v);
         customBadges = images;
         formOptions.forEach(list => {
             const names = list.items.map(item => item.name);
+            if (list.kind === STATUS_KIND) {
+                STATUS_SELECTS.forEach(selector => document.querySelectorAll(selector).forEach(select => fillStatusSelect(select, list.items)));
+                return;
+            }
             (OPTION_SELECTS[list.kind] || []).forEach(selector =>
                 document.querySelectorAll(selector).forEach(select => list.kind === RANGE_KIND
                     ? fillOptionSelect(select, names, generationRangeLabel, true)
@@ -3146,12 +3194,12 @@
 
     // The editor's working copy lives in the rows themselves: name in the input, image on the <li>.
     function optionRowValues() {
-        return [...optionRows.children].map(li => ({ name: li.querySelector('input').value, image: li.dataset.image || '', orig: li.dataset.orig || '' }));
+        return [...optionRows.children].map(li => ({ name: li.querySelector('input[type="text"]').value, image: li.dataset.image || '', orig: li.dataset.orig || '', ends: !!li.querySelector('[data-ends]')?.checked }));
     }
 
     function optionIsDirty(kind, values) {
         const saved = optionListOf(kind)?.items || [];
-        return values.length !== saved.length || values.some((v, i) => v.name.trim() !== saved[i].name || (v.image || '') !== (saved[i].image || ''));
+        return values.length !== saved.length || values.some((v, i) => v.name.trim() !== saved[i].name || (v.image || '') !== (saved[i].image || '') || (kind === STATUS_KIND && !!v.ends !== !!saved[i].ends));
     }
 
     function optionThumbHtml(name, image) {
@@ -3194,10 +3242,17 @@
         const list = optionListOf(kind);
         if (!list) return;
         const values = (valuesOverride || optionDrafts.get(kind) || list.items).map(item => ({ ...item, orig: item.orig === undefined ? item.name : item.orig }));
-        const plain = kind === RANGE_KIND;
-        document.getElementById('option-list-range-hint').classList.toggle('hidden', !plain);
+        const isStatus = kind === STATUS_KIND;
+        const plain = kind === RANGE_KIND || isStatus;   // lists whose entries carry no image
+        document.getElementById('option-list-range-hint').classList.toggle('hidden', kind !== RANGE_KIND);
+        document.getElementById('option-list-status-hint').classList.toggle('hidden', !isStatus);
+        document.getElementById('option-list-builtin').classList.toggle('hidden', !isStatus);
         document.getElementById('option-list-image-hint').classList.toggle('hidden', plain);
-        optionNew.placeholder = plain ? 'เช่น 1-50 หรือ 201+ แล้วกดเพิ่ม' : 'พิมพ์ตัวเลือกใหม่แล้วกดเพิ่ม';
+        document.getElementById('option-list-empty').textContent = isStatus
+            ? 'ยังไม่มีสถานะเพิ่มเติม ใช้ได้เฉพาะสถานะที่ระบบมีให้ 3 สถานะข้างต้น'
+            : 'ยังไม่มีตัวเลือก ฟอร์มจะมีเฉพาะช่อง "ไม่ระบุ"';
+        optionNew.placeholder = kind === RANGE_KIND ? 'เช่น 1-50 หรือ 201+ แล้วกดเพิ่ม' : (isStatus ? 'เช่น ลาออก, เกษียณ, ฝึกงาน แล้วกดเพิ่ม' : 'พิมพ์ตัวเลือกใหม่แล้วกดเพิ่ม');
+        optionNew.maxLength = kind === RANGE_KIND ? 20 : (isStatus ? 50 : 200);
         optionRows.innerHTML = values.map((item, i) => `<li data-image="${escapeHtml(item.image || '')}" data-orig="${escapeHtml(item.orig)}" class="opt-row flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-1.5 py-1.5 sm:gap-2">
             <span class="opt-grip" data-grip title="ลากเพื่อเรียงลำดับ" aria-hidden="true"><i class="fa-solid fa-grip-vertical"></i></span>
             <span class="w-5 shrink-0 text-right text-[11px] font-bold text-slate-400" data-num>${i + 1}</span>
@@ -3205,7 +3260,8 @@
                 <button type="button" data-act="image" title="${item.image ? 'เปลี่ยนรูป' : 'ใส่รูป'}" aria-label="${item.image ? 'เปลี่ยนรูปของ' : 'ใส่รูปให้'} ${escapeHtml(item.name)}" class="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg border border-dashed border-slate-300 bg-white hover:border-gold">${optionThumbHtml(item.name, item.image)}</button>
                 ${item.image ? '<button type="button" data-act="clear-image" title="เอารูปออก" aria-label="เอารูปออก" class="opt-clear absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[8px] text-white"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>' : ''}
             </span>`}
-            <input type="text" value="${escapeHtml(item.name)}" maxlength="${plain ? 20 : 200}" aria-label="${escapeHtml(list.label)} ลำดับที่ ${i + 1}" class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+            <input type="text" value="${escapeHtml(item.name)}" maxlength="${kind === RANGE_KIND ? 20 : (isStatus ? 50 : 200)}" aria-label="${escapeHtml(list.label)} ลำดับที่ ${i + 1}" class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+            ${isStatus ? `<label class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold text-slate-600"><input type="checkbox" data-ends ${item.ends ? 'checked' : ''} class="h-4 w-4 accent-rose-600">พ้นจากราชการ</label>` : ''}
             <span class="flex w-full shrink-0 justify-end gap-1 sm:w-auto sm:justify-start">
                 <button type="button" data-act="up" title="เลื่อนขึ้น" aria-label="เลื่อนขึ้น" class="h-10 w-10 rounded-lg border border-slate-200 bg-white text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-30"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
                 <button type="button" data-act="down" title="เลื่อนลง" aria-label="เลื่อนลง" class="h-10 w-10 rounded-lg border border-slate-200 bg-white text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-30"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
@@ -3227,7 +3283,7 @@
         let shown = 0;
         items.forEach((li, i) => {
             li.querySelector('[data-num]').textContent = i + 1;
-            const match = !term || li.querySelector('input').value.toLowerCase().includes(term);
+            const match = !term || li.querySelector('input[type="text"]').value.toLowerCase().includes(term);
             li.style.display = match ? '' : 'none';
             if (match) shown++;
             // Moving rows while a filter hides some of them would be confusing.
@@ -3258,13 +3314,16 @@
             const name = v.name.trim();
             const before = v.orig ? saved.find(item => key(item.name) === key(v.orig)) : null;
             if (!before) {
-                add.push(v.image ? { name, image: v.image } : { name });
+                const entry = v.image ? { name, image: v.image } : { name };
+                if (v.ends) entry.ends = true;
+                add.push(entry);
                 return;
             }
             const edit = { name: before.name };
             if (name !== before.name) edit.newName = name;
             if ((v.image || '') !== (before.image || '')) edit.image = v.image || '';
-            if (edit.newName !== undefined || edit.image !== undefined) update.push(edit);
+            if (v.ends !== undefined && !!v.ends !== !!before.ends) edit.ends = !!v.ends;
+            if (edit.newName !== undefined || edit.image !== undefined || edit.ends !== undefined) update.push(edit);
         });
         if (update.length) body.update = update;
         if (add.length) body.add = add;
@@ -3382,11 +3441,15 @@
             setOptionListStatus(`มี "${value}" อยู่ในรายการแล้ว`, true);
             return;
         }
+        if (optionKindSelect.value === STATUS_KIND && ['รับราชการ', 'พักราชการ', 'ปลดราชการ', 'รับราชการอยู่'].includes(value)) {
+            setOptionListStatus(`"${value}" เป็นสถานะที่ระบบมีให้อยู่แล้ว ไม่ต้องเพิ่ม`, true);
+            return;
+        }
         if (optionKindSelect.value === RANGE_KIND && !isValidGenerationRange(value)) {
             setOptionListStatus('ช่วงรุ่นต้องเป็นรูปแบบ 1-50, 201+ หรือเลขรุ่นเดียว เช่น 12 (เริ่มที่ 1 และตัวหลังต้องไม่น้อยกว่าตัวแรก)', true);
             return;
         }
-        values.push({ name: value, image: '', orig: '' });
+        values.push({ name: value, image: '', orig: '', ends: false });
         optionNew.value = '';
         optionSearch.value = '';
         renderOptionEditor(values);
@@ -3402,7 +3465,7 @@
         // A default that matches a saved entry stays that entry (so its image is kept); the rest are new.
         renderOptionEditor(list.defaults.map(name => {
             const saved = list.items.find(item => item.name.toLowerCase() === name.toLowerCase());
-            return { name, image: saved?.image || '', orig: saved ? saved.name : '' };
+            return { name, image: saved?.image || '', orig: saved ? saved.name : '', ends: !!saved?.ends };
         }));
     });
     document.getElementById('option-list-retry').addEventListener('click', () => { optionDrafts.clear(); loadFormOptions(true); });
@@ -3410,7 +3473,7 @@
         e.preventDefault();
         const kind = optionKindSelect.value;
         const list = optionListOf(kind);
-        const values = optionRowValues().map(v => ({ name: v.name.trim(), image: v.image, orig: v.orig }));
+        const values = optionRowValues().map(v => ({ name: v.name.trim(), image: v.image, orig: v.orig, ends: v.ends }));
         if (!list || optionSaving || !optionIsDirty(kind, values)) return;
         if (values.some(v => !v.name)) { setOptionListStatus('มีช่องที่ว่างอยู่ กรุณากรอกหรือลบช่องนั้น', true); return; }
         const badRange = kind === RANGE_KIND && values.find(v => !isValidGenerationRange(v.name));
@@ -3438,7 +3501,10 @@
                 toast.error('บันทึกตัวเลือกไม่สำเร็จ', 'ตัวเลือกเพิ่งถูกแก้ไขโดยผู้อื่น กรุณาโหลดตัวเลือกล่าสุดแล้วลองอีกครั้ง');
             } else {
                 const detail = err.details?.[0];
-                const failure = detail ? `${detail.message} (${detail.field})` : 'กรุณาลองอีกครั้ง';
+                const inUse = detail?.message?.match(/^status "(.+)" is still used by (\d+) member/);
+                const failure = inUse
+                    ? `สถานะ "${inUse[1]}" ยังมีสมาชิกใช้อยู่ ${inUse[2]} คน ลบหรือเปลี่ยนชื่อไม่ได้ ต้องย้ายสมาชิกไปสถานะอื่นก่อน`
+                    : (detail ? `${detail.message} (${detail.field})` : 'กรุณาลองอีกครั้ง');
                 setOptionListStatus(detail ? failure : 'บันทึกตัวเลือกไม่สำเร็จ กรุณาลองอีกครั้ง', true);
                 toast.error('บันทึกตัวเลือกไม่สำเร็จ', failure);
                 optionSave.disabled = false;
@@ -3643,10 +3709,11 @@
                 let bgClass = 'bg-white border-l-4 border-slate-300 text-slate-800';
                 let badge = '<span class="bg-slate-100 text-slate-500 text-xs px-2 py-0.5 rounded border border-slate-200">ปกติ</span>';
 
-                if (member.employmentStatus === 'ปลดราชการ') {
+                const status = employmentInfo(member.employmentStatus);
+                if (status.ended) {
                     bgClass = 'bg-[#4e342e] text-white border-l-4 border-[#3e2723]';
-                    badge = '<span class="bg-white/20 text-white text-xs px-2 py-0.5 rounded shadow-sm">ปลดราชการ</span>';
-                } else if (member.employmentStatus === 'พักราชการ') {
+                    badge = `<span class="bg-white/20 text-white text-xs px-2 py-0.5 rounded shadow-sm">${escapeHtml(status.label)}</span>`;
+                } else if (status.tone === 'suspended') {
                     bgClass = 'bg-purple-50 border-l-4 border-purple-600 text-purple-900';
                     badge = '<span class="bg-purple-600 text-white text-xs px-2.5 py-0.5 rounded shadow-sm font-bold"><i class="fa-solid fa-user-clock mr-1"></i>พักราชการ</span>';
                 } else if (member.penaltyCount >= 3) {
@@ -3658,6 +3725,10 @@
                 } else if (member.penaltyCount === 1) {
                     bgClass = 'bg-yellow-50 border-l-4 border-yellow-400 text-yellow-900';
                     badge = '<span class="bg-yellow-400 text-yellow-900 font-bold text-xs px-2 py-0.5 rounded shadow-sm">ใบเหลือง (1)</span>';
+                }
+
+                if (status.tone === 'other') {
+                    badge += `<span class="border text-xs px-2 py-0.5 rounded shadow-sm font-bold ml-1 ${STATUS_TONES.other.chip}">${escapeHtml(status.label)}</span>`;
                 }
 
                 if (member.totalPenalties > 0) {
@@ -3753,12 +3824,8 @@
         document.getElementById('p_dept').innerHTML = orgBadgeImg(info.department) + escapeHtml(info.department || '-');
         document.getElementById('p_unit').innerHTML = orgBadgeImg(info.unit) + escapeHtml(info.unit || '-');
         
-        let empStatusBadge = '<span class="inline-block whitespace-nowrap align-middle text-emerald-600 font-bold text-xs ml-2 border border-emerald-500 px-2 py-0.5 rounded bg-emerald-50 shadow-sm">[รับราชการอยู่]</span>';
-        if (info.employmentStatus === 'ปลดราชการ') {
-            empStatusBadge = '<span class="inline-block whitespace-nowrap align-middle text-rose-600 font-bold text-xs ml-2 border border-rose-500 px-2 py-0.5 rounded bg-rose-50 shadow-sm">[ปลดราชการ]</span>';
-        } else if (info.employmentStatus === 'พักราชการ') {
-            empStatusBadge = '<span class="inline-block whitespace-nowrap align-middle text-purple-600 font-bold text-xs ml-2 border border-purple-500 px-2 py-0.5 rounded bg-purple-50 shadow-sm">[พักราชการ]</span>';
-        }
+        const profileStatus = employmentInfo(info.employmentStatus);
+        const empStatusBadge = `<span class="inline-block whitespace-nowrap align-middle font-bold text-xs ml-2 border px-2 py-0.5 rounded shadow-sm ${STATUS_TONES[profileStatus.tone].chip}">[${escapeHtml(profileStatus.label)}]</span>`;
 
         document.getElementById('p_name').innerHTML = `${escapeHtml(displayName(info))} ${empStatusBadge}`;
         document.getElementById('p_status').innerHTML = `<span class="text-navy font-bold">${info.penaltyCount} ใบเหลือง | โทษสะสมรวม ${info.totalPenalties || 0} รายการ</span>`;
@@ -3767,7 +3834,7 @@
         document.getElementById('e_member_id').value = info.id;
         document.getElementById('e_id').value = info.policeId;
         document.getElementById('e_gen').value = info.generation;
-        document.getElementById('e_status').value = info.employmentStatus || 'รับราชการ';
+        setSelectKeepingStored(document.getElementById('e_status'), info.employmentStatus, 'รับราชการ');
         setSelectKeepingStored(document.getElementById('e_dept'), info.department, '-');
         setSelectKeepingStored(document.getElementById('e_unit'), info.unit, '');
         setSelectKeepingStored(document.getElementById('e_rank'), info.rank, 'ไม่ระบุ');
@@ -3780,7 +3847,7 @@
         const btnRetire = document.getElementById('btn_retire'); 
         const btnUnretire = document.getElementById('btn_unretire');
         
-        if (info.employmentStatus === 'ปลดราชการ') { 
+        if (profileStatus.ended) { 
             btnRetire.classList.add('hidden'); 
             btnUnretire.classList.remove('hidden'); 
         } else { 
@@ -4052,15 +4119,14 @@
                     return;
                 }
 
-                let statusColor = 'text-emerald-600 bg-emerald-50 border-emerald-300';
-                if (res.employmentStatus === 'ปลดราชการ') statusColor = 'text-rose-700 bg-rose-50 border-rose-300';
-                else if (res.employmentStatus === 'พักราชการ') statusColor = 'text-purple-700 bg-purple-50 border-purple-300';
+                const previewStatus = employmentInfo(res.employmentStatus);
+                const statusColor = STATUS_TONES[previewStatus.tone].soft;
 
                 previewDiv.innerHTML = `
                     <div class="p-3.5 bg-blue-50/80 border border-blue-200 rounded-xl text-xs space-y-1.5 shadow-sm">
                         <div class="flex justify-between items-center">
                             <span class="font-bold text-navy text-sm"><i class="fa-solid fa-circle-check text-emerald-500 mr-1.5"></i> ${escapeHtml(displayName(res))}</span>
-                            <span class="px-2 py-0.5 rounded border text-[11px] font-bold ${statusColor}">${escapeHtml(res.employmentStatus)}</span>
+                            <span class="px-2 py-0.5 rounded border text-[11px] font-bold ${statusColor}">${escapeHtml(res.employmentStatus || previewStatus.name)}</span>
                         </div>
                         <div class="flex flex-wrap gap-x-4 gap-y-1 text-slate-600 font-medium">
                             <span><i class="fa-solid fa-building text-blue-600 mr-1"></i>สังกัด: <strong>${escapeHtml(res.department || '-')}</strong></span>
@@ -4367,9 +4433,10 @@
                 if (val) checkPoliceIdPreview();
                 return;
             }
-            const statusBadge = m => m.employmentStatus === 'ปลดราชการ'
-                ? '<span class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded">ปลดราชการ</span>'
-                : (m.employmentStatus === 'พักราชการ' ? '<span class="text-[11px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded">พักราชการ</span>' : '');
+            const statusBadge = m => {
+                const st = employmentInfo(m.employmentStatus);
+                return st.tone === 'active' ? '' : `<span class="text-[11px] font-bold border px-1.5 py-0.5 rounded ${STATUS_TONES[st.tone].soft}">${escapeHtml(st.label)}</span>`;
+            };
             suggestions.innerHTML = `
                 <div class="px-3 py-2 text-xs font-bold text-slate-500 bg-slate-50 border-b border-slate-100 sticky top-0">
                     <i class="fa-solid fa-users mr-1 text-gold"></i> ${val ? `ผลการค้นหา "${escapeHtml(val)}"` : 'รายชื่อเจ้าหน้าที่'}
