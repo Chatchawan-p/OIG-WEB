@@ -17,8 +17,8 @@ const source = readFileSync(resolve(root, 'docs/user-manual.md'), 'utf8');
 const outDir = resolve(root, 'manual');
 mkdirSync(outDir, { recursive: true });
 
-// Stable ids so the table of contents links work (GitHub-style slugs keep Thai letters).
-const slug = text => text.toLowerCase().replace(/<[^>]+>/g, '').replace(/[^\p{L}\p{N}\s-]/gu, '').trim().replace(/\s+/g, '-');
+// Stable ids so the table of contents links work (GitHub-style slugs keep Thai letters and their vowel/tone marks).
+const slug = text => text.toLowerCase().replace(/<[^>]+>/g, '').replace(/[^\p{L}\p{M}\p{N}\s-]/gu, '').trim().replace(/\s+/g, '-');
 const marked = new Marked({
     gfm: true,
     renderer: {
@@ -40,14 +40,17 @@ const html = `<!doctype html>
 <style>
   :root { --navy: #0B1E36; --navy2: #173154; --gold: #D4AF37; --ink: #1e293b; --muted: #64748b; --line: #e2e8f0; }
   * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
   body { margin: 0; font-family: 'Prompt', 'Noto Sans Thai', 'Thonburi', sans-serif; color: var(--ink); background: #f8fafc; line-height: 1.75; font-size: 16px; }
-  .topbar { background: var(--navy); color: #fff; border-bottom: 3px solid var(--gold); }
+  .topbar { background: var(--navy); color: #fff; border-bottom: 3px solid var(--gold); position: sticky; top: 0; z-index: 10; }
   .topbar-inner { max-width: 920px; margin: 0 auto; padding: 14px 20px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
   .topbar b { display: block; font-size: 1.05rem; }
   .topbar small { color: var(--gold); letter-spacing: .06em; text-transform: uppercase; font-size: .7rem; }
   .actions a { display: inline-block; margin-left: 8px; padding: 7px 14px; border-radius: 10px; font-size: .85rem; font-weight: 600; text-decoration: none; color: var(--gold); border: 1px solid rgba(212,175,55,.5); }
   .actions a:hover { background: rgba(255,255,255,.08); }
   main { max-width: 920px; margin: 24px auto 64px; padding: 8px 32px 32px; background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 1px 3px rgba(15,23,42,.06); }
+  h2, h3 { scroll-margin-top: 96px; }
+  a { overflow-wrap: anywhere; }
   h1 { color: var(--navy); font-size: 2rem; line-height: 1.3; margin: 24px 0 8px; padding-bottom: 12px; border-bottom: 3px solid var(--gold); }
   h2 { color: var(--navy); font-size: 1.45rem; margin: 40px 0 12px; padding: 8px 14px; background: #f1f5f9; border-left: 5px solid var(--gold); border-radius: 0 10px 10px 0; break-after: avoid; }
   h3 { color: var(--navy2); font-size: 1.15rem; margin: 28px 0 8px; break-after: avoid; }
