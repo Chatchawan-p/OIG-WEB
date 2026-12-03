@@ -18,7 +18,7 @@ function sandbox(formOptions) {
         Option: function Option(text, value) { return { text, value, extra: false, setAttribute() { this.extra = true; } }; },
         optionListOf: kind => formOptions?.find(list => list.kind === kind)
     });
-    runInContext(`${statusHelpers}\n${dirtyCheck}\n${delta}\nthis.employmentInfo = employmentInfo; this.optionDelta = optionDelta; this.optionIsDirty = optionIsDirty; this.fillStatusSelect = fillStatusSelect; this.disciplineNames = disciplineNames; this.fillDisciplineSelect = fillDisciplineSelect;`, context);
+    runInContext(`${statusHelpers}\n${dirtyCheck}\n${delta}\nthis.employmentInfo = employmentInfo; this.optionDelta = optionDelta; this.optionChangeSummary = optionChangeSummary; this.optionIsDirty = optionIsDirty; this.fillStatusSelect = fillStatusSelect; this.disciplineNames = disciplineNames; this.fillDisciplineSelect = fillDisciplineSelect;`, context);
     return context;
 }
 
@@ -96,4 +96,11 @@ test('discipline level names fall back to the defaults and feed the filter with 
     assert.deepEqual(options.map(o => o.text), ['ทุกระดับโทษ', 'ไม่มีใบ (0 ใบ)', 'เตือน (1 ใบ)', 'ใบส้ม (2 ใบ)', 'ใบแดง (3 ใบขึ้นไป)']);
     assert.deepEqual(options.slice(1).map(o => o.value), ['0', '1', '2', '3']);
     assert.equal(select.value, '2');
+});
+
+test('the save toast says what changed, then the new total', () => {
+    const { optionChangeSummary } = sandbox(null);
+    assert.equal(optionChangeSummary({ add: [{ name: 'ทดสอบ' }] }, 18), 'เพิ่ม "ทดสอบ" · ทั้งหมด 18 รายการ');
+    assert.equal(optionChangeSummary({ add: [{ name: 'a' }, { name: 'b' }], update: [{ name: 'c' }], remove: ['d'] }, 9), 'เพิ่ม 2 · แก้ไข 1 · ลบ 1 · ทั้งหมด 9 รายการ');
+    assert.equal(optionChangeSummary({ order: ['x', 'y'] }, 2), 'จัดลำดับใหม่ · ทั้งหมด 2 รายการ');
 });

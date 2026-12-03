@@ -3467,6 +3467,19 @@
         return body;
     }
 
+    // Toast text for a saved option list: what changed (not just the list size), then the new total.
+    function optionChangeSummary(change, total) {
+        const parts = [];
+        const added = change.add || [];
+        if (added.length === 1) parts.push(`เพิ่ม "${added[0].name}"`);
+        else if (added.length) parts.push(`เพิ่ม ${added.length}`);
+        if ((change.update || []).length) parts.push(`แก้ไข ${change.update.length}`);
+        if ((change.remove || []).length) parts.push(`ลบ ${change.remove.length}`);
+        if (change.order) parts.push('จัดลำดับใหม่');
+        parts.push(`ทั้งหมด ${total} รายการ`);
+        return parts.join(' · ');
+    }
+
     optionKindSelect.addEventListener('change', () => { optionSearch.value = ''; renderOptionEditor(); });
 
     // Drag a row by its grip (mouse, touch or pen). The rows hold the editor's working copy, so moving the
@@ -3612,9 +3625,10 @@
         optionSave.disabled = true;
         setOptionListStatus('กำลังบันทึก…');
         try {
+            const change = optionDelta(list.items, values);
             const updated = await api(`/options/${encodeURIComponent(kind)}`, {
                 method: 'PATCH',
-                body: { revision: list.revision, ...optionDelta(list.items, values) }
+                body: { revision: list.revision, ...change }
             });
             formOptions = formOptions.map(item => item.kind === kind ? updated : item);
             optionDrafts.delete(kind);
@@ -3622,7 +3636,7 @@
             if (kind === 'department') loadDepartmentFilterOptions(true);
             renderOptionEditor();
             setOptionListStatus('');
-            toast.success(`บันทึก${list.label}แล้ว`, `${values.length} รายการ`);
+            toast.success(`บันทึก${list.label}แล้ว`, optionChangeSummary(change, values.length));
             loadAuditLogs(true);
         } catch (err) {
             if (err.status === 409) {
