@@ -56,6 +56,7 @@ func New(cfg config.Config, log *slog.Logger, checker handler.HealthChecker, dep
 
 	engine.GET("/", func(c *gin.Context) {
 		if _, err := os.Stat("index.html"); err == nil {
+			revalidate(c)
 			c.File("index.html")
 			return
 		}
@@ -154,6 +155,14 @@ func serveStaticFile(path string) gin.HandlerFunc {
 			response.Failure(c, http.StatusNotFound, "route not found", "NOT_FOUND", nil)
 			return
 		}
+		revalidate(c)
 		c.File(path)
 	}
+}
+
+// revalidate makes browsers ask the server before reusing a static page. These files carry no
+// Cache-Control otherwise, so a browser would guess a freshness window and keep showing the
+// previous deploy. Unchanged files still answer 304, so nothing is downloaded again.
+func revalidate(c *gin.Context) {
+	c.Header("Cache-Control", "no-cache")
 }

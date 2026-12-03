@@ -79,6 +79,9 @@ func TestUserManualRoutes(t *testing.T) {
 	if recorder := serve("/manual"); recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "manual") {
 		t.Fatalf("manual page = %d %s", recorder.Code, recorder.Body.String())
 	}
+	if got := serve("/manual").Header().Get("Cache-Control"); got != "no-cache" {
+		t.Fatalf("manual must be revalidated after a deploy, Cache-Control = %q", got)
+	}
 	if recorder := serve("/manual/OIG-user-manual.pdf"); recorder.Code != http.StatusOK || recorder.Header().Get("Content-Type") != "application/pdf" {
 		t.Fatalf("manual pdf = %d %s", recorder.Code, recorder.Header().Get("Content-Type"))
 	}
