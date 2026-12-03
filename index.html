@@ -75,24 +75,25 @@
         .cs-option .cs-opt-main { display: flex; align-items: center; gap: .6rem; min-width: 0; }
         .org-badge { width: 1.15rem; height: 1.15rem; object-fit: contain; flex-shrink: 0; display: inline-block; vertical-align: -.2em; margin-right: .3rem; }
         .cs-option[hidden], [data-requires][hidden], [data-tab-access][hidden] { display: none; }
-        /* Toast notifications */
-        #toast-region { position: fixed; top: 4.75rem; right: 1rem; z-index: 3500; width: min(24rem, calc(100vw - 2rem)); display: flex; flex-direction: column; gap: .6rem; pointer-events: none; }
+        /* Toast notifications: white card like the dialogs, the status colour lives on the icon and a tinted border. */
+        #toast-region { position: fixed; top: calc(var(--nav-h, 4.75rem) + .75rem); right: 1rem; z-index: 3500; width: min(24rem, calc(100vw - 2rem)); display: flex; flex-direction: column; gap: .6rem; pointer-events: none; }
         #toast-region > * { pointer-events: auto; }
-        .toast { --tc: #2563eb; --tb: #eff6ff; position: relative; display: flex; align-items: flex-start; gap: .7rem; padding: .8rem .9rem .8rem .85rem; background: var(--tb); border-left: 4px solid var(--tc); border-radius: .6rem; box-shadow: 0 10px 28px rgba(15,23,42,.18); color: #1e293b; animation: toast-in .22s ease-out both; }
+        .toast { --tc: #2563eb; --tb: #eff6ff; position: relative; display: flex; align-items: flex-start; gap: .75rem; padding: .8rem .8rem .8rem .85rem; background: #fff; border: 1px solid #e2e8f0; border-color: color-mix(in srgb, var(--tc) 30%, #e2e8f0); border-radius: .9rem; box-shadow: 0 10px 28px rgba(15,23,42,.16); color: #1e293b; animation: toast-in .22s ease-out both; }
         .toast.leaving { animation: toast-out .18s ease-in both; }
-        .toast-success { --tc: #059669; --tb: #ecfdf5; }
-        .toast-error { --tc: #dc2626; --tb: #fef2f2; }
-        .toast-warning { --tc: #d97706; --tb: #fffbeb; }
-        .toast-icon { color: var(--tc); font-size: 1.15rem; line-height: 1.5rem; flex-shrink: 0; }
-        .toast-body { min-width: 0; flex: 1; }
-        .toast-title { color: var(--tc); font-weight: 700; font-size: .95rem; line-height: 1.5rem; }
+        .toast-success { --tc: #059669; --tb: #d1fae5; }
+        .toast-error { --tc: #dc2626; --tb: #fee2e2; }
+        .toast-warning { --tc: #d97706; --tb: #fef3c7; }
+        .toast-icon { width: 2rem; height: 2rem; border-radius: 9999px; background: var(--tb); color: var(--tc); display: grid; place-items: center; font-size: 1rem; flex-shrink: 0; }
+        .toast-body { min-width: 0; flex: 1; align-self: center; }
+        .toast-title { color: #0b1e36; font-weight: 700; font-size: .95rem; line-height: 1.5rem; }
         .toast-text { color: #475569; font-size: .8125rem; line-height: 1.25rem; overflow-wrap: anywhere; }
         .toast-close { flex-shrink: 0; width: 1.75rem; height: 1.75rem; border-radius: .4rem; color: #64748b; display: flex; align-items: center; justify-content: center; }
         .toast-close:hover { background: rgba(15,23,42,.08); color: #0f172a; }
-        .toast-clear { align-self: flex-end; font-size: .8rem; font-weight: 700; color: #334155; background: rgba(255,255,255,.92); border-radius: 999px; padding: .3rem .8rem; box-shadow: 0 4px 12px rgba(15,23,42,.14); }
+        .toast-clear { align-self: flex-end; font-size: .8rem; font-weight: 700; color: #0b1e36; background: #fff; border: 1px solid #cbd5e1; border-radius: 999px; padding: .3rem .8rem; box-shadow: 0 4px 12px rgba(15,23,42,.14); }
+        .toast-clear:hover { background: #f1f5f9; }
         @keyframes toast-in { from { opacity: 0; transform: translateX(1.25rem); } to { opacity: 1; transform: none; } }
         @keyframes toast-out { to { opacity: 0; transform: translateX(1.25rem); } }
-        @media (max-width: 640px) { #toast-region { right: 1rem; left: 1rem; width: auto; top: 4.25rem; } }
+        @media (max-width: 640px) { #toast-region { right: 1rem; left: 1rem; width: auto; top: calc(var(--nav-h, 4.25rem) + .5rem); } }
         @media (prefers-reduced-motion: reduce) { .toast, .toast.leaving { animation: none; } }
         /* Profile detail: the label keeps its own line-box, the value takes the rest and only wraps when it must. */
         .profile-row { display: flex; align-items: baseline; gap: .5rem; min-width: 0; }
@@ -119,12 +120,18 @@
         .user-settings-dialog .swal2-title { color: #0b1e36; }
         .user-settings-dialog .swal2-actions { gap: .75rem; }
         .user-settings-dialog .user-settings-confirm,
+        .user-settings-dialog .user-settings-deny,
         .user-settings-dialog .user-settings-cancel { padding: .65rem 1.15rem; border-radius: .6rem; font-size: .875rem; font-weight: 700; }
         .user-settings-dialog .user-settings-confirm { background: #0b1e36; color: #edcd59; }
         .user-settings-dialog .user-settings-confirm:hover { background: #173154; }
+        .user-settings-dialog .user-settings-confirm.is-danger { background: #b91c1c; color: #fff; }
+        .user-settings-dialog .user-settings-confirm.is-danger:hover { background: #991b1b; }
+        .user-settings-dialog .user-settings-deny { border: 1px solid #fcd34d; background: #fffbeb; color: #92400e; }
+        .user-settings-dialog .user-settings-deny:hover { background: #fef3c7; }
         .user-settings-dialog .user-settings-cancel { border: 1px solid #cbd5e1; background: #fff; color: #0b1e36; }
         .user-settings-dialog .user-settings-cancel:hover { background: #f1f5f9; }
         .user-settings-dialog .user-settings-confirm:focus-visible,
+        .user-settings-dialog .user-settings-deny:focus-visible,
         .user-settings-dialog .user-settings-cancel:focus-visible { outline: 2px solid #0b1e36; outline-offset: 2px; }
         /* mobile navigation */
         /* Settings: jump bar + users table that turns into cards on narrow screens */
@@ -339,7 +346,7 @@
                                 <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
                                     <i class="fa-solid fa-id-badge text-slate-400"></i>
                                 </div>
-                                <input type="text" id="login_police_id" inputmode="numeric" pattern="[0-9]+" maxlength="64" required autocomplete="username" class="w-full pl-10 pr-4 py-3.5 bg-white border border-slate-300 shadow-sm rounded-xl focus:outline-none focus:ring-2 focus:ring-navy text-sm transition-all" placeholder="กรอกรหัสประจำตัว...">
+                                <input type="text" id="login_police_id" inputmode="numeric" pattern="[0-9]+" title="รหัสประจำตัวเป็นตัวเลขเท่านั้น" maxlength="64" required autocomplete="username" class="w-full pl-10 pr-4 py-3.5 bg-white border border-slate-300 shadow-sm rounded-xl focus:outline-none focus:ring-2 focus:ring-navy text-sm transition-all" placeholder="กรอกรหัสประจำตัว...">
                             </div>
                         </div>
 
@@ -1900,6 +1907,69 @@
     // ==========================================
     // CLIENT CACHE & APP STATE
     // ==========================================
+
+    // ==========================================
+    // SHARED DIALOG LOOK
+    // ==========================================
+    // Every SweetAlert dialog (confirmations and "please wait" alike) uses one style: navy confirm button,
+    // outlined cancel. dangerDialog is the same with a red confirm button for deletes and discharges.
+    const dialogClasses = { popup: 'user-settings-dialog', confirmButton: 'user-settings-confirm', denyButton: 'user-settings-deny', cancelButton: 'user-settings-cancel' };
+    window.Swal = Swal.mixin({ buttonsStyling: false, customClass: dialogClasses, cancelButtonText: 'ยกเลิก' });
+    const dangerDialog = { customClass: { ...dialogClasses, confirmButton: 'user-settings-confirm is-danger' } };
+
+    // Keep --nav-h equal to the sticky header so toasts and sticky bars sit just below it on every page.
+    (() => {
+        const header = document.querySelector('nav.sticky');
+        if (!header) return;
+        const sync = () => document.documentElement.style.setProperty('--nav-h', `${header.offsetHeight}px`);
+        sync();
+        if (window.ResizeObserver) new ResizeObserver(sync).observe(header);
+        window.addEventListener('resize', sync);
+    })();
+
+    // --- form validation messages (Thai) ---
+    // The browser's own "Please fill out this field." follows the browser language, so build the message here.
+    function fieldLabel(input) {
+        let label = input.labels && input.labels[0];
+        for (let node = input.parentElement, depth = 0; !label && node && depth < 4; node = node.parentElement, depth++) {
+            label = [...node.children].find(child => child.tagName === 'LABEL');
+        }
+        const text = (label?.textContent || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim();
+        return text || input.getAttribute('aria-label') || '';
+    }
+    function thaiValidationMessage(input) {
+        const v = input.validity;
+        const label = fieldLabel(input);
+        const isChoice = input.tagName === 'SELECT' || input.type === 'radio';
+        if (v.valueMissing) {
+            if (input.type === 'file') return 'กรุณาแนบไฟล์';
+            if (input.type === 'checkbox') return 'กรุณาติ๊กช่องนี้เพื่อดำเนินการต่อ';
+            if (isChoice) return label ? `กรุณาเลือก${label}` : 'กรุณาเลือกรายการ';
+            return label ? `กรุณากรอก${label}` : 'กรุณากรอกข้อมูลในช่องนี้';
+        }
+        if (v.patternMismatch || v.typeMismatch) return input.title || 'รูปแบบข้อมูลไม่ถูกต้อง';
+        if (v.tooShort) return `ต้องมีอย่างน้อย ${input.minLength} ตัวอักษร`;
+        if (v.tooLong) return `ต้องไม่เกิน ${input.maxLength} ตัวอักษร`;
+        if (v.rangeUnderflow) return `ค่าต้องไม่น้อยกว่า ${input.min}`;
+        if (v.rangeOverflow) return `ค่าต้องไม่เกิน ${input.max}`;
+        if (v.stepMismatch || v.badInput) return 'ข้อมูลไม่ถูกต้อง';
+        return '';
+    }
+    // --- end form validation messages ---
+    document.addEventListener('invalid', event => {
+        const input = event.target;
+        if (!input.setCustomValidity) return;
+        input.setCustomValidity('');
+        const message = thaiValidationMessage(input);
+        if (message) { input.setCustomValidity(message); input._thaiInvalid = true; }
+    }, true);
+    // A custom message would keep the field invalid, so drop it as soon as the value changes.
+    const clearThaiInvalid = event => {
+        if (event.target._thaiInvalid) { event.target.setCustomValidity(''); event.target._thaiInvalid = false; }
+    };
+    document.addEventListener('input', clearThaiInvalid);
+    document.addEventListener('change', clearThaiInvalid);
+
     const OIG_CACHE = {
         department: null,
         penaltyTypes: null,
@@ -2941,12 +3011,10 @@
         const res = await Swal.fire({
             title: 'ลบประกาศนี้?',
             text: 'ประกาศนี้จะถูกลบออกจากบอร์ดหน้าหลักอย่างถาวร',
+            ...dangerDialog,
             icon: 'warning',
             showCancelButton: true,
-            confirmButtonColor: '#d33',
-            cancelButtonColor: '#0B1E36',
-            confirmButtonText: 'ใช่, ลบประกาศ',
-            cancelButtonText: 'ยกเลิก'
+            confirmButtonText: 'ใช่, ลบประกาศ'
         });
         if (!res.isConfirmed) return;
         Swal.fire({ title: 'กำลังลบ...', didOpen: () => Swal.showLoading() });
@@ -3789,10 +3857,7 @@
             inputPlaceholder: 'กรอกรายละเอียด / เหตุผลการอภัยโทษ...',
             icon: 'question',
             showCancelButton: true,
-            confirmButtonColor: '#10b981',
-            cancelButtonColor: '#0B1E36',
             confirmButtonText: 'ยืนยันการอภัยโทษ',
-            cancelButtonText: 'ยกเลิก',
             inputValidator: (value) => {
                 if (!value || !value.trim()) {
                     return 'กรุณากรอกเหตุผลการอภัยโทษด้วยครับ!';
@@ -3901,12 +3966,10 @@
         const res = await Swal.fire({
             title: 'ยืนยันการลบข้อมูล?',
             text: `คุณกำลังจะลบข้อมูลของ "${name}" (ID: ${pid}) ออกจากระบบ!`,
+            ...dangerDialog,
             icon: 'warning',
             showCancelButton: true,
-            confirmButtonColor: '#d33',
-            cancelButtonColor: '#0B1E36',
-            confirmButtonText: 'ใช่, ลบรายชื่อ',
-            cancelButtonText: 'ยกเลิก'
+            confirmButtonText: 'ใช่, ลบรายชื่อ'
         });
 
         if (res.isConfirmed) {
@@ -3933,11 +3996,10 @@
         const res = await Swal.fire({ 
             title: 'ยืนยันการทำรายการ?', 
             text: `คุณต้องการ ${actionText} ใช่หรือไม่`, 
+            ...(status === 'รับราชการ' ? {} : dangerDialog),
             icon: 'warning', 
             showCancelButton: true,
-            confirmButtonColor: status === 'รับราชการ' ? '#10b981' : '#d33',
-            confirmButtonText: 'ยืนยัน',
-            cancelButtonText: 'ยกเลิก'
+            confirmButtonText: 'ยืนยัน'
         });
 
         if (res.isConfirmed) { 
@@ -4434,12 +4496,10 @@
                 const choice = await Swal.fire({
                     title: 'คำเตือนวินัยร้ายแรง!',
                     text: `เจ้าหน้าที่รหัส ${policeId} สะสมใบเหลืองครบ ${res.penaltyCount} ใบ ${res.isPermanent ? '(มีใบเหลือง/ใบแดงถาวร)' : ''} คุณต้องการปรับสถานะเจ้าหน้าที่นายนี้หรือไม่?`,
+                    ...dangerDialog,
                     icon: 'warning',
                     showCancelButton: true,
                     showDenyButton: true,
-                    confirmButtonColor: '#d33',
-                    denyButtonColor: '#9333ea',
-                    cancelButtonColor: '#0B1E36',
                     confirmButtonText: 'ส่งปลดราชการ',
                     denyButtonText: 'สั่งพักราชการ',
                     cancelButtonText: 'ยังไม่เปลี่ยนสถานะ'
@@ -4557,9 +4617,7 @@
             html: `<div class="text-left text-sm space-y-2"><p class="font-bold text-navy mb-2">${escapeHtml(item.name)}</p>${behaviorCheckboxes('et', item.behavior)}
                    <p class="text-xs text-slate-400 pt-2">มีผลกับบันทึกการลงโทษที่สร้างหลังจากนี้ รายการเดิมคงค่าเดิมไว้</p></div>`,
             showCancelButton: true,
-            confirmButtonColor: '#0B1E36',
             confirmButtonText: 'บันทึก',
-            cancelButtonText: 'ยกเลิก',
             preConfirm: () => readBehavior('et')
         });
         if (!res.isConfirmed) return;
@@ -4578,11 +4636,10 @@
         const res = await Swal.fire({
             title: 'ลบประเภทการลงโทษ?',
             text: 'หากมีบันทึกการลงโทษที่อ้างอิงประเภทนี้อยู่ จะไม่สามารถลบได้',
+            ...dangerDialog,
             icon: 'warning',
             showCancelButton: true,
-            confirmButtonColor: '#d33',
-            confirmButtonText: 'ลบ',
-            cancelButtonText: 'ยกเลิก'
+            confirmButtonText: 'ลบ'
         });
 
         if (res.isConfirmed) {
@@ -4971,11 +5028,10 @@
         const res = await Swal.fire({
             title: 'ยืนยันการลบ?',
             text: 'คุณต้องการลบบทลงโทษนี้ออกจากฐานข้อมูลใช่หรือไม่',
+            ...dangerDialog,
             icon: 'warning',
             showCancelButton: true,
-            confirmButtonColor: '#d33',
-            confirmButtonText: 'ลบ',
-            cancelButtonText: 'ยกเลิก'
+            confirmButtonText: 'ลบ'
         });
 
         if (res.isConfirmed) {
