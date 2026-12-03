@@ -35,6 +35,8 @@
     </script>
     <style>
         body { font-family: 'Prompt', sans-serif; }
+        /* Stop the elastic bounce past the page edge on desktop: with a sticky header it opens a white gap above the bar. Touch devices keep pull-to-refresh. */
+        @media (hover: hover) and (pointer: fine) { html { overscroll-behavior-y: none; } }
         .password-visibility { position: absolute; inset: 1px 1px 1px auto; width: 2.75rem; display: grid; place-items: center; border-radius: .5rem; color: #475569; }
         .password-visibility:hover { background: #f1f5f9; color: #0b1e36; }
         .password-visibility:focus-visible { outline: 2px solid #0b1e36; outline-offset: -3px; }

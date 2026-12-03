@@ -12,6 +12,7 @@
   :root { --navy: #0B1E36; --navy2: #173154; --gold: #D4AF37; --ink: #1e293b; --muted: #64748b; --line: #e2e8f0; }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
+  @media (hover: hover) and (pointer: fine) { html { overscroll-behavior-y: none; } }
   body { margin: 0; font-family: 'Prompt', 'Noto Sans Thai', 'Thonburi', sans-serif; color: var(--ink); background: #f8fafc; line-height: 1.75; font-size: 16px; }
   .topbar { background: var(--navy); color: #fff; border-bottom: 3px solid var(--gold); position: sticky; top: 0; z-index: 10; }
   .topbar-inner { max-width: 920px; margin: 0 auto; padding: 14px 20px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
