@@ -205,3 +205,10 @@ Assumptions and limits: (1) credentials are an OAuth refresh token of the Google
 ## Announcement images (decision)
 
 The legacy announcement form took only image links, which break when the host removes the file or the link expires. The Owner asked for uploads like the evidence form. Announcements now accept up to 10 images in total, uploaded files and links mixed; links keep working unchanged, so existing announcements need no migration. Uploaded files use the same storage as evidence (disk, or the Google Drive folder) and are served through the API to everyone who may read announcements, not only to people with `evidence:read`, because the home board is meant for all signed-in staff. Deleting an announcement removes its uploaded files; failed uploads leave nothing behind. The option-list icons (rank, unit, department) stay stored in MongoDB: they are at most 32 KB each and are needed on every form, so serving them from Drive would add a Google call per icon.
+
+## Timed suspension (decision)
+
+The Owner asked that a suspension follow the period chosen on the penalty and that the member return to normal when it ends. Previously the status was set when the penalty was recorded and never restored. Now: permanent lasts until pardoned; months and date ranges restore the earlier status at the end; a future start date applies on that date; a period already over does not suspend; overlapping suspensions hold until the last one ends. Only suspensions set by a penalty are restored (`suspended_from` on the member); a manual status change removes that marker. The check runs when member data is read, so there is no background job and the audit time is the time of that read.
+
+Limits and open questions: (1) members suspended before this change carry no marker and must be restored by hand, because a manual suspension cannot be told apart from a penalty one. (2) One penalty record has one duration, so when several types are recorded together the longest one also applies to the suspension. (3) Month arithmetic overflows short months (31 January + 1 month ends 3 March).
+

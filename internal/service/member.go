@@ -48,6 +48,8 @@ type MemberService struct {
 type memberStore interface {
 	repository.MemberRepository
 	repository.OptionRepository
+	repository.SuspensionRepository
+	ListMemberPenalties(context.Context, string) ([]model.Penalty, error)
 	RecalculateMemberPenaltyCount(context.Context, string, time.Time) (int, error)
 	RecalculateAllPenaltyCounts(context.Context, time.Time) error
 }
@@ -60,6 +62,9 @@ func (s *MemberService) List(ctx context.Context, actor model.User, filter repos
 	if !s.policy.Allows(ctx, actor.Role, authz.ReadMembers) {
 		return nil, 0, apperror.ErrForbidden
 	}
+	if err := syncSuspensions(ctx, s.repo, s.now()); err != nil {
+		return nil, 0, err
+	}
 	if err := s.repo.RecalculateAllPenaltyCounts(ctx, s.now()); err != nil {
 		return nil, 0, err
 	}
@@ -69,6 +74,9 @@ func (s *MemberService) List(ctx context.Context, actor model.User, filter repos
 func (s *MemberService) Get(ctx context.Context, actor model.User, memberID string) (model.PoliceMember, []model.NameHistory, error) {
 	if !s.policy.Allows(ctx, actor.Role, authz.ReadMembers) {
 		return model.PoliceMember{}, nil, apperror.ErrForbidden
+	}
+	if err := syncSuspensions(ctx, s.repo, s.now()); err != nil {
+		return model.PoliceMember{}, nil, err
 	}
 	member, err := s.repo.FindMemberByID(ctx, memberID)
 	if err != nil {
@@ -81,6 +89,9 @@ func (s *MemberService) Get(ctx context.Context, actor model.User, memberID stri
 func (s *MemberService) GetByPoliceID(ctx context.Context, actor model.User, policeID string) (model.PoliceMember, error) {
 	if !s.policy.Allows(ctx, actor.Role, authz.ReadMembers) {
 		return model.PoliceMember{}, apperror.ErrForbidden
+	}
+	if err := syncSuspensions(ctx, s.repo, s.now()); err != nil {
+		return model.PoliceMember{}, err
 	}
 	member, err := s.repo.FindMemberByPoliceID(ctx, strings.TrimSpace(policeID))
 	if err != nil {

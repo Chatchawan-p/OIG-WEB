@@ -91,13 +91,16 @@ type PoliceMember struct {
 	// PenaltyCount is the number of active (unpardoned, unexpired) yellow-card penalties.
 	PenaltyCount int `bson:"penalty_count"`
 	// TotalPenalties is the number of unpardoned penalties, including expired ones.
-	TotalPenalties   int        `bson:"total_penalties"`
-	EmploymentStatus string     `bson:"employment_status"`
-	Department       string     `bson:"department,omitempty"`
-	Unit             string     `bson:"unit,omitempty"`
-	CreatedAt        time.Time  `bson:"created_at"`
-	UpdatedAt        time.Time  `bson:"updated_at"`
-	DeletedAt        *time.Time `bson:"deleted_at,omitempty"`
+	TotalPenalties   int    `bson:"total_penalties"`
+	EmploymentStatus string `bson:"employment_status"`
+	// SuspendedFrom is set only while a penalty (not a person) holds the member in พักราชการ: it is the status to
+	// return to when the last suspension penalty ends. A manual status change clears it.
+	SuspendedFrom string     `bson:"suspended_from,omitempty"`
+	Department    string     `bson:"department,omitempty"`
+	Unit          string     `bson:"unit,omitempty"`
+	CreatedAt     time.Time  `bson:"created_at"`
+	UpdatedAt     time.Time  `bson:"updated_at"`
+	DeletedAt     *time.Time `bson:"deleted_at,omitempty"`
 }
 
 type NameHistory struct {
@@ -149,6 +152,8 @@ type Penalty struct {
 	PardonedAt        *time.Time    `bson:"pardoned_at,omitempty"`
 	PardonedBy        string        `bson:"pardoned_by,omitempty"`
 	PardonReason      string        `bson:"pardon_reason,omitempty"`
+	// SuspensionPending marks a suspension penalty that starts in the future and has not been applied yet.
+	SuspensionPending bool `bson:"suspension_pending,omitempty"`
 }
 
 // EvidenceFile is one stored evidence image. Path says where the bytes live (local disk or Google Drive)

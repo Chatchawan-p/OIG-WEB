@@ -332,6 +332,7 @@ func (s *PenaltyService) Create(ctx context.Context, actor model.User, command P
 		Evidence:   stored,
 		FineAmount: command.FineAmount, Flags: &flags.snapshot, CreatedBy: actor.UserID, CreatedAt: now,
 	}
+	penalty.SuspensionPending = penalty.IsSuspension() && startsAt != nil && startsAt.After(now)
 	audit, err := newAudit(actor, "penalty.created", "penalty", penaltyID, fmt.Sprintf("ลงโทษ %s (%s) เหตุผล: %s", member.PoliceID, strings.Join(orderedNames, " + "), shortText(command.Reason, 200)), now)
 	if err != nil {
 		return PenaltyCreation{}, err
@@ -341,26 +342,18 @@ func (s *PenaltyService) Create(ctx context.Context, actor model.User, command P
 		return PenaltyCreation{}, err
 	}
 	cleanupEvidence = false
-	return PenaltyCreation{Penalty: penalty, PenaltyCount: count, Suspended: s.suspendIfOrdered(ctx, actor, member, penalty, now)}, nil
+	return PenaltyCreation{Penalty: penalty, PenaltyCount: count, Suspended: s.suspendIfOrdered(ctx, actor, penalty, now)}, nil
 }
 
-// suspendIfOrdered applies the legacy rule that a penalty containing พักราชการ moves
-// the member to พักราชการ. It never overrides a dismissal, and leaves alone a status the Owner marked as having
-// left service. The penalty is already committed, so a failure here is reported through the result flag, not as
-// an error.
-func (s *PenaltyService) suspendIfOrdered(ctx context.Context, actor model.User, member model.PoliceMember, penalty model.Penalty, now time.Time) bool {
-	if !penalty.IsSuspension() {
+// suspendIfOrdered suspends the member now when the new penalty orders it and is in force. A penalty that starts
+// later is left pending (see syncSuspensions) and one that already ended changes nothing. The penalty is already
+// committed, so a failure here is reported through the result flag, not as an error.
+func (s *PenaltyService) suspendIfOrdered(ctx context.Context, actor model.User, penalty model.Penalty, now time.Time) bool {
+	if !penalty.IsSuspension() || !penalty.IsActive(now) {
 		return false
 	}
-	if working, err := worksLikeActive(ctx, s.repo, member.EmploymentStatus); err != nil || !working {
-		return false
-	}
-	audit, err := newAudit(actor, "member.status_changed", "police_member", member.MemberID, fmt.Sprintf("ปรับสถานะ %s เป็น %s ตามบทลงโทษที่เลือก", member.PoliceID, model.EmploymentSuspended), now)
-	if err != nil {
-		return false
-	}
-	_, err = s.repo.UpdateMemberStatusWithAudit(ctx, member.MemberID, model.EmploymentSuspended, now, audit)
-	return err == nil
+	suspended, err := suspendMember(ctx, s.repo, actor, penalty.MemberID, "ตามบทลงโทษที่เลือก", now)
+	return err == nil && suspended
 }
 
 func (s *PenaltyService) Get(ctx context.Context, actor model.User, penaltyID string) (model.Penalty, error) {
@@ -395,12 +388,19 @@ func (s *PenaltyService) Pardon(ctx context.Context, actor model.User, penaltyID
 		return PenaltyPardon{}, err
 	}
 	penalty, count, err := s.repo.PardonPenaltyWithAudit(ctx, penaltyID, actor.UserID, reason, now, audit)
+	if err == nil {
+		// The pardon is committed; if this fails, the next member read restores the status.
+		_ = syncSuspensions(ctx, s.repo, now)
+	}
 	return PenaltyPardon{Penalty: penalty, PenaltyCount: count}, err
 }
 
 func (s *PenaltyService) Summary(ctx context.Context, actor model.User, policeID string) (model.PoliceMember, []model.Penalty, error) {
 	if !s.policy.Allows(ctx, actor.Role, authz.ReadPenalties) || !s.policy.Allows(ctx, actor.Role, authz.ReadMembers) {
 		return model.PoliceMember{}, nil, apperror.ErrForbidden
+	}
+	if err := syncSuspensions(ctx, s.repo, s.now()); err != nil {
+		return model.PoliceMember{}, nil, err
 	}
 	member, err := s.repo.FindMemberByPoliceID(ctx, strings.TrimSpace(policeID))
 	if err != nil {

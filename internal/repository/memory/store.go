@@ -367,7 +367,7 @@ func (s *Store) UpdateMemberStatusWithAudit(_ context.Context, memberID, status 
 	if !ok || member.DeletedAt != nil {
 		return model.PoliceMember{}, apperror.ErrNotFound
 	}
-	member.EmploymentStatus, member.UpdatedAt = status, now
+	member.EmploymentStatus, member.SuspendedFrom, member.UpdatedAt = status, "", now
 	s.Members[memberID] = member
 	s.Audits = append(s.Audits, audit)
 	return member, nil

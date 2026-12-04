@@ -392,7 +392,7 @@ func (s *Store) UpdateMemberWithHistoryAndAudit(ctx context.Context, member mode
 func (s *Store) UpdateMemberStatusWithAudit(ctx context.Context, memberID, status string, now time.Time, audit model.AuditLog) (model.PoliceMember, error) {
 	var updated model.PoliceMember
 	err := s.db.WithTransaction(ctx, func(tx context.Context) error {
-		err := s.members().FindOneAndUpdate(tx, bson.M{"member_id": memberID, "deleted_at": nil}, bson.M{"$set": bson.M{"employment_status": status, "updated_at": now}}, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&updated)
+		err := s.members().FindOneAndUpdate(tx, bson.M{"member_id": memberID, "deleted_at": nil}, bson.M{"$set": bson.M{"employment_status": status, "updated_at": now}, "$unset": bson.M{"suspended_from": ""}}, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&updated)
 		if err != nil {
 			return mapError(err)
 		}

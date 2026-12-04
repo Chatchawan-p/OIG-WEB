@@ -76,6 +76,7 @@ type MemberRepository interface {
 	CreateMemberWithAudit(context.Context, model.PoliceMember, model.AuditLog) error
 	BulkCreateMembersWithAudit(context.Context, []model.PoliceMember, []model.AuditLog) error
 	UpdateMemberWithHistoryAndAudit(context.Context, model.PoliceMember, *model.NameHistory, model.AuditLog) error
+	// UpdateMemberStatusWithAudit is a manual status change: it also drops any automatic-restore marker.
 	UpdateMemberStatusWithAudit(context.Context, string, string, time.Time, model.AuditLog) (model.PoliceMember, error)
 	SoftDeleteMemberWithAudit(context.Context, string, time.Time, model.AuditLog) error
 	ListNameHistory(context.Context, string) ([]model.NameHistory, error)
@@ -92,8 +93,24 @@ type PenaltyRepository interface {
 	FindPenaltyByEvidenceID(context.Context, string) (model.Penalty, error)
 	ListMemberPenalties(context.Context, string) ([]model.Penalty, error)
 	PardonPenaltyWithAudit(context.Context, string, string, string, time.Time, model.AuditLog) (model.Penalty, int, error)
+	SuspensionRepository
 	RecalculateMemberPenaltyCount(context.Context, string, time.Time) (int, error)
 	RecalculateAllPenaltyCounts(context.Context, time.Time) error
+}
+
+// SuspensionRepository keeps member status in step with the period of suspension penalties.
+type SuspensionRepository interface {
+	// SuspendMemberWithAudit moves a member from status `from` to พักราชการ and remembers `from`.
+	// It returns apperror.ErrConflict when the member is no longer in `from`.
+	SuspendMemberWithAudit(ctx context.Context, memberID, from string, now time.Time, audit model.AuditLog) error
+	// RestoreMemberWithAudit returns a penalty-suspended member to `to`. It returns apperror.ErrConflict when the
+	// member is no longer suspended from `to` (restored by someone else, or changed by hand).
+	RestoreMemberWithAudit(ctx context.Context, memberID, to string, now time.Time, audit model.AuditLog) error
+	// ListPenaltySuspendedMembers returns members whose suspension a penalty is holding.
+	ListPenaltySuspendedMembers(context.Context) ([]model.PoliceMember, error)
+	// ListDueSuspensions returns unpardoned, pending suspension penalties whose start has arrived.
+	ListDueSuspensions(context.Context, time.Time) ([]model.Penalty, error)
+	ClearSuspensionPending(ctx context.Context, penaltyID string) error
 }
 
 type CatalogRepository interface {

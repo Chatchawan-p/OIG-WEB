@@ -4763,7 +4763,8 @@
                     ...dangerDialog,
                     icon: 'warning',
                     showCancelButton: true,
-                    showDenyButton: true,
+                    // Already suspended by the penalty's own period: a manual order here would make it open-ended.
+                    showDenyButton: !res.suspended,
                     confirmButtonText: 'ส่งปลดราชการ',
                     denyButtonText: 'สั่งพักราชการ',
                     cancelButtonText: 'ยังไม่เปลี่ยนสถานะ'
