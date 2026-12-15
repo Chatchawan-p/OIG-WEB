@@ -185,18 +185,31 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	response.Success(c, http.StatusOK, "logout completed successfully", nil)
 }
 
-// loginReturnURL is where a failed browser login goes back to: the destination remembered when the login started,
-// or the only configured frontend origin when that cookie is gone. With several origins and no cookie it is nil.
+// loginReturnURL is where a failed browser login goes back to: the destination remembered when the login started or,
+// when that cookie is gone, the one allowed frontend origin that is served from the host being requested (or the
+// only allowed origin). It is nil when neither identifies the frontend.
 func (h *AuthHandler) loginReturnURL(c *gin.Context) *url.URL {
 	if returnTo, err := c.Cookie(returnToCookie); err == nil {
 		if destination := allowedReturnURL(returnTo, h.allowedOrigins); destination != nil {
 			return destination
 		}
 	}
-	if len(h.allowedOrigins) == 1 {
-		if destination, err := url.Parse(h.allowedOrigins[0] + "/"); err == nil && destination.IsAbs() {
-			return destination
+	var sameHost, all []*url.URL
+	for _, origin := range h.allowedOrigins {
+		destination, err := url.Parse(origin + "/")
+		if err != nil || !destination.IsAbs() {
+			continue
 		}
+		all = append(all, destination)
+		if destination.Host == c.Request.Host {
+			sameHost = append(sameHost, destination)
+		}
+	}
+	if len(sameHost) == 1 {
+		return sameHost[0]
+	}
+	if len(all) == 1 {
+		return all[0]
 	}
 	return nil
 }

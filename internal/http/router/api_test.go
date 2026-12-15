@@ -37,6 +37,11 @@ const apiTestSecret = "01234567890123456789012345678901"
 
 func buildAPITestFixture(t *testing.T, role model.Role) (*gin.Engine, string, *memory.Store) {
 	t.Helper()
+	return buildAPITestFixtureWithOrigins(t, role, []string{"http://localhost:3000"})
+}
+
+func buildAPITestFixtureWithOrigins(t *testing.T, role model.Role, origins []string) (*gin.Engine, string, *memory.Store) {
+	t.Helper()
 	store := memory.New()
 	user := model.User{UserID: "usr_test", DiscordID: "discord_test", DisplayName: "Tester", Role: role}
 	store.SeedUsers(user)
@@ -54,7 +59,7 @@ func buildAPITestFixture(t *testing.T, role model.Role) (*gin.Engine, string, *m
 	memberService := service.NewMemberService(store, policy, apiClock)
 	penaltyService := service.NewPenaltyService(store, evidenceStore, policy, apiClock)
 	adminService := service.NewAdminService(store, policy, apiClock).WithImageStorage(evidenceStore)
-	cfg := config.Config{AppEnv: "test", CORSAllowedOrigins: []string{"http://localhost:3000"}, JWTExpiration: 15 * time.Minute, EvidenceMaxBytes: 1024}
+	cfg := config.Config{AppEnv: "test", CORSAllowedOrigins: origins, JWTExpiration: 15 * time.Minute, EvidenceMaxBytes: 1024}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	router := New(cfg, log, checkerStub{}, Dependencies{Auth: authService, Passkey: passkeys, Password: service.NewPasswordService(store, authService, false), Members: memberService, Penalties: penaltyService, Admin: adminService, Policy: policy})
 	return router, apiTestToken(t, user), store
@@ -435,6 +440,22 @@ func TestOAuthStateMismatch(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestOAuthStateMismatchPicksOriginServedFromRequestHost(t *testing.T) {
+	engine, _, _ := buildAPITestFixtureWithOrigins(t, model.RoleAdmin, []string{"http://localhost:3000", "https://oig.example"})
+	request := httptest.NewRequest(http.MethodGet, "https://oig.example/api/v1/auth/discord/callback?code=c&state=s", nil)
+	recorder := httptest.NewRecorder()
+	engine.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusSeeOther || recorder.Header().Get("Location") != "https://oig.example/?discord_login_error=session_expired" {
+		t.Fatalf("status=%d location=%q", recorder.Code, recorder.Header().Get("Location"))
+	}
+	// With several origins and no matching host there is nothing safe to redirect to.
+	other := httptest.NewRecorder()
+	engine.ServeHTTP(other, httptest.NewRequest(http.MethodGet, "http://elsewhere.example/api/v1/auth/discord/callback?code=c&state=s", nil))
+	if other.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for an unknown host, got %d", other.Code)
 	}
 }
 
