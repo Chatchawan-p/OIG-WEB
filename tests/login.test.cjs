@@ -212,7 +212,7 @@ test('an unregistered Discord account returns to sign-in with a readable error',
 });
 
 test('a Discord login that lost its session or was cancelled returns to sign-in with a readable error', async () => {
-    for (const [code, expected] of [['session_expired', /หมดเวลาหรือถูกเปิดซ้ำ/], ['discord_cancelled', /ยกเลิกการเข้าสู่ระบบด้วย Discord/]]) {
+    for (const [code, expected] of [['session_expired', /หมดเวลาหรือถูกเปิดซ้ำ/], ['discord_cancelled', /ยกเลิกการเข้าสู่ระบบด้วย Discord/], ['discord_rate_limited', /Discord จำกัดการเชื่อมต่อ/]]) {
         const context = loadApp(async () => ({ status: 401 }), { ...location, search: `?discord_login_error=${code}`, hash: '' });
         context.window.history = { replaceState() {} };
         const messages = [];

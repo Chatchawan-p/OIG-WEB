@@ -1949,7 +1949,8 @@
             account_not_registered: 'บัญชี Discord นี้ยังไม่มีสิทธิ์ในระบบ OIG กรุณาตรวจสอบว่าใช้บัญชีที่ลงทะเบียนไว้ หรือติดต่อผู้ดูแลระบบ',
             session_expired: 'การเข้าสู่ระบบด้วย Discord หมดเวลาหรือถูกเปิดซ้ำ (ค้างที่หน้า Discord เกิน 5 นาที หรือกดรีเฟรช/ย้อนกลับ) กรุณากดล็อกอินด้วย Discord ใหม่อีกครั้ง',
             discord_failed: 'Discord ไม่ยืนยันการเข้าสู่ระบบ กรุณากดล็อกอินด้วย Discord ใหม่อีกครั้ง หากยังไม่ได้ให้แจ้งผู้ดูแลระบบ',
-            discord_cancelled: 'ยกเลิกการเข้าสู่ระบบด้วย Discord กดล็อกอินด้วย Discord เพื่อลองใหม่ได้'
+            discord_cancelled: 'ยกเลิกการเข้าสู่ระบบด้วย Discord กดล็อกอินด้วย Discord เพื่อลองใหม่ได้',
+            discord_rate_limited: 'Discord จำกัดการเชื่อมต่อจากเซิร์ฟเวอร์ชั่วคราว กรุณารอสักครู่แล้วลองใหม่ หรือเข้าสู่ระบบด้วย Police ID และรหัสผ่าน / Passkey แทน'
         };
         const discordError = discordErrors[urlParams.get('discord_login_error')] || '';
         const returnedToken = urlParams.get('token');

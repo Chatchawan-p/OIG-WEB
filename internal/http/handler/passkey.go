@@ -177,6 +177,7 @@ func (h *PasskeyHandler) FinishLogin(c *gin.Context) {
 	}
 	result, err := h.service.FinishLogin(c.Request.Context(), state, raw)
 	if err != nil {
+		_ = c.Error(err) // keeps the specific reason in the request log; the client gets a generic error
 		response.FromError(c, err)
 		return
 	}

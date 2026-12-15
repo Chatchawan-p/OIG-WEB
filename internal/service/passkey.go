@@ -148,9 +148,12 @@ func (s *PasskeyService) BeginRegistration(actor model.User) (*protocol.Credenti
 
 func (s *PasskeyService) FinishRegistration(ctx context.Context, actor model.User, state string, raw []byte) error {
 	session, err := s.readSession(state, "register")
-	if err != nil || actor.Role == model.RoleGuest || actor.PoliceID == "" || session.PoliceID != actor.PoliceID ||
+	if err != nil {
+		return fmt.Errorf("passkey registration: state cookie missing, expired or invalid: %w", apperror.ErrUnauthorized)
+	}
+	if actor.Role == model.RoleGuest || actor.PoliceID == "" || session.PoliceID != actor.PoliceID ||
 		session.Subject != actor.UserID || session.TokenVersion != actor.TokenVersion {
-		return apperror.ErrUnauthorized
+		return fmt.Errorf("passkey registration: account changed since registration started (Police ID or sessions): %w", apperror.ErrUnauthorized)
 	}
 	if len(actor.Passkey) != 0 {
 		return apperror.ErrConflict
@@ -161,7 +164,7 @@ func (s *PasskeyService) FinishRegistration(ctx context.Context, actor model.Use
 	}
 	credential, err := s.web.CreateCredential(passkeyUser{User: actor}, session.Ceremony, parsed)
 	if err != nil || len(credential.ID) == 0 || len(credential.ID) > 1023 {
-		return apperror.ErrInvalid
+		return fmt.Errorf("passkey registration: credential rejected (origin/RP ID mismatch or bad response): %v: %w", err, apperror.ErrInvalid)
 	}
 	data, err := json.Marshal(credential)
 	if err != nil {
@@ -190,17 +193,25 @@ func (s *PasskeyService) BeginLogin(policeID string) (*protocol.CredentialAssert
 }
 
 func (s *PasskeyService) FinishLogin(ctx context.Context, state string, raw []byte) (AuthResult, error) {
+	// The client only ever sees a generic 401. Each reason below is for the request log, so a failed sign-in can
+	// be told apart (expired state, unknown account, no stored Passkey, rejected assertion).
 	session, err := s.readSession(state, "login")
 	if err != nil {
-		return AuthResult{}, err
+		return AuthResult{}, fmt.Errorf("passkey login: state cookie missing, expired or invalid: %w", apperror.ErrUnauthorized)
 	}
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(raw)
 	if err != nil {
-		return AuthResult{}, apperror.ErrUnauthorized
+		return AuthResult{}, fmt.Errorf("passkey login: unreadable assertion: %v: %w", err, apperror.ErrUnauthorized)
 	}
 	user, err := s.users.FindUserByPoliceID(ctx, session.PoliceID)
-	if errors.Is(err, apperror.ErrNotFound) || (err == nil && (user.Role == model.RoleGuest || len(user.Passkey) == 0)) {
-		return AuthResult{}, apperror.ErrUnauthorized
+	if errors.Is(err, apperror.ErrNotFound) {
+		return AuthResult{}, fmt.Errorf("passkey login: no account has this Police ID: %w", apperror.ErrUnauthorized)
+	}
+	if err == nil && user.Role == model.RoleGuest {
+		return AuthResult{}, fmt.Errorf("passkey login: Guest accounts cannot sign in: %w", apperror.ErrUnauthorized)
+	}
+	if err == nil && len(user.Passkey) == 0 {
+		return AuthResult{}, fmt.Errorf("passkey login: this account has no registered Passkey: %w", apperror.ErrUnauthorized)
 	}
 	if err != nil {
 		return AuthResult{}, err
@@ -216,8 +227,11 @@ func (s *PasskeyService) FinishLogin(ctx context.Context, state string, raw []by
 		}
 		return account, nil
 	}, session.Ceremony, parsed)
-	if err != nil || credential.Authenticator.CloneWarning {
-		return AuthResult{}, apperror.ErrUnauthorized
+	if err != nil {
+		return AuthResult{}, fmt.Errorf("passkey login: assertion rejected (wrong credential for this account, or origin/RP ID mismatch): %v: %w", err, apperror.ErrUnauthorized)
+	}
+	if credential.Authenticator.CloneWarning {
+		return AuthResult{}, fmt.Errorf("passkey login: authenticator counter did not advance (clone warning): %w", apperror.ErrUnauthorized)
 	}
 	data, err := json.Marshal(credential)
 	if err != nil {
@@ -230,7 +244,7 @@ func (s *PasskeyService) FinishLogin(ctx context.Context, state string, raw []by
 	challenge := sha256.Sum256([]byte(session.Ceremony.Challenge))
 	if err := s.users.RecordPasskeyLogin(ctx, user, data, hex.EncodeToString(challenge[:]), session.ExpiresAt.Time, audit); err != nil {
 		if errors.Is(err, apperror.ErrConflict) {
-			return AuthResult{}, apperror.ErrUnauthorized
+			return AuthResult{}, fmt.Errorf("passkey login: account changed or challenge already used: %w", apperror.ErrUnauthorized)
 		}
 		return AuthResult{}, err
 	}

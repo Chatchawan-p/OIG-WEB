@@ -64,6 +64,11 @@ func (s *AuthService) Callback(ctx context.Context, code string) (AuthResult, er
 	}
 	token, err := s.oauth.Exchange(ctx, code)
 	if err != nil {
+		var refused *oauth2.RetrieveError
+		if errors.As(err, &refused) && refused.Response != nil && refused.Response.StatusCode == http.StatusTooManyRequests {
+			// Discord is limiting this server (shared hosting IPs get blocked now and then): worth telling the person to retry.
+			return AuthResult{}, fmt.Errorf("discord authorization code exchange: %v: %w", err, apperror.ErrRateLimited)
+		}
 		return AuthResult{}, fmt.Errorf("discord authorization code exchange: %v: %w", err, apperror.ErrUnauthorized)
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, s.discordUserURL, nil)

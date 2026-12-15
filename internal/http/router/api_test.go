@@ -495,6 +495,26 @@ func TestDiscordCodeExchangeFailureIsLoggedAndReturnsToSignIn(t *testing.T) {
 	}
 }
 
+func TestDiscord429ReturnsToSignInWithRateLimitMessage(t *testing.T) {
+	var logs strings.Builder
+	engine, _, _ := buildAPITestFixtureWithLogger(t, model.RoleAdmin, []string{"http://localhost:3000"}, slog.New(slog.NewTextHandler(&logs, nil)))
+	client := &http.Client{Transport: discordTestTransport(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{Status: "429 Too Many Requests", StatusCode: http.StatusTooManyRequests, Header: http.Header{"Content-Type": {"text/plain"}}, Body: io.NopCloser(strings.NewReader("You are being blocked from accessing our API temporarily due to exceeding global rate limits"))}, nil
+	})}
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/discord/callback?code=c&state=s", nil)
+	request = request.WithContext(context.WithValue(request.Context(), oauth2.HTTPClient, client))
+	request.AddCookie(&http.Cookie{Name: "oig_oauth_state", Value: "s"})
+	request.AddCookie(&http.Cookie{Name: "oig_return_to", Value: url.QueryEscape("http://localhost:3000/")})
+	recorder := httptest.NewRecorder()
+	engine.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusSeeOther || recorder.Header().Get("Location") != "http://localhost:3000/?discord_login_error=discord_rate_limited" {
+		t.Fatalf("status=%d location=%q body=%s", recorder.Code, recorder.Header().Get("Location"), recorder.Body)
+	}
+	if !strings.Contains(logs.String(), "429") {
+		t.Fatalf("expected the Discord status in the request log, got %q", logs.String())
+	}
+}
+
 func TestOAuthCallbackCancelledAtDiscord(t *testing.T) {
 	router, _ := buildAPIRouter(t, model.RoleAdmin)
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/discord/callback?error=access_denied&state=legit_state", nil)
