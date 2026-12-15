@@ -401,22 +401,52 @@ func TestOAuthStateGeneration(t *testing.T) {
 
 func TestOAuthStateMismatch(t *testing.T) {
 	router, _ := buildAPIRouter(t, model.RoleAdmin)
+	const loginPage = "http://localhost:3000/?discord_login_error=session_expired"
 
-	// Case 1: missing cookie
-	req1 := httptest.NewRequest(http.MethodGet, "/api/v1/auth/discord/callback?code=some_code&state=original_state", nil)
-	rec1 := httptest.NewRecorder()
-	router.ServeHTTP(rec1, req1)
-	if rec1.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 when cookie is missing, got %d", rec1.Code)
+	// A bare request that is not part of a login keeps the plain 401.
+	bare := httptest.NewRecorder()
+	router.ServeHTTP(bare, httptest.NewRequest(http.MethodGet, "/api/v1/auth/discord/callback", nil))
+	if bare.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 without code or state, got %d", bare.Code)
 	}
 
-	// Case 2: mismatched cookie
-	req2 := httptest.NewRequest(http.MethodGet, "/api/v1/auth/discord/callback?code=some_code&state=attack_state", nil)
-	req2.AddCookie(&http.Cookie{Name: "oig_oauth_state", Value: "legit_state"})
-	rec2 := httptest.NewRecorder()
-	router.ServeHTTP(rec2, req2)
-	if rec2.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 on state mismatch, got %d", rec2.Code)
+	for _, tc := range []struct {
+		name, target string
+		cookies      []*http.Cookie
+		location     string
+	}{
+		{"missing state cookie", "?code=some_code&state=original_state", nil, loginPage},
+		{"mismatched state cookie", "?code=some_code&state=attack_state", []*http.Cookie{{Name: "oig_oauth_state", Value: "legit_state"}}, loginPage},
+		{"remembered return page", "?code=some_code&state=original_state", []*http.Cookie{{Name: "oig_return_to", Value: url.QueryEscape("http://localhost:3000/?tab=home")}}, "http://localhost:3000/?discord_login_error=session_expired&tab=home"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/discord/callback"+tc.target, nil)
+			for _, cookie := range tc.cookies {
+				request.AddCookie(cookie)
+			}
+			recorder := httptest.NewRecorder()
+			router.ServeHTTP(recorder, request)
+			if recorder.Code != http.StatusSeeOther || recorder.Header().Get("Location") != tc.location {
+				t.Fatalf("status=%d location=%q body=%s", recorder.Code, recorder.Header().Get("Location"), recorder.Body)
+			}
+			for _, cookie := range recorder.Result().Cookies() {
+				if cookie.MaxAge >= 0 {
+					t.Fatalf("cookie %s should be cleared", cookie.Name)
+				}
+			}
+		})
+	}
+}
+
+func TestOAuthCallbackCancelledAtDiscord(t *testing.T) {
+	router, _ := buildAPIRouter(t, model.RoleAdmin)
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/discord/callback?error=access_denied&state=legit_state", nil)
+	request.AddCookie(&http.Cookie{Name: "oig_oauth_state", Value: "legit_state"})
+	request.AddCookie(&http.Cookie{Name: "oig_return_to", Value: url.QueryEscape("http://localhost:3000/")})
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusSeeOther || recorder.Header().Get("Location") != "http://localhost:3000/?discord_login_error=discord_cancelled" {
+		t.Fatalf("status=%d location=%q body=%s", recorder.Code, recorder.Header().Get("Location"), recorder.Body)
 	}
 }
 

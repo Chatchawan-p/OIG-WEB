@@ -211,6 +211,19 @@ test('an unregistered Discord account returns to sign-in with a readable error',
     assert.equal(replacedURL, '/?tab=home#top');
 });
 
+test('a Discord login that lost its session or was cancelled returns to sign-in with a readable error', async () => {
+    for (const [code, expected] of [['session_expired', /หมดเวลาหรือถูกเปิดซ้ำ/], ['discord_cancelled', /ยกเลิกการเข้าสู่ระบบด้วย Discord/]]) {
+        const context = loadApp(async () => ({ status: 401 }), { ...location, search: `?discord_login_error=${code}`, hash: '' });
+        context.window.history = { replaceState() {} };
+        const messages = [];
+        context.showUnauthenticatedView = message => messages.push(message);
+
+        await runInContext('resolveAuth()', context);
+
+        assert.match(messages.at(-1), expected);
+    }
+});
+
 test('a file preview explains how to open OIG without attempting authentication', async () => {
     let requests = 0;
     const context = loadApp(() => { requests++; }, {

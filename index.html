@@ -1891,9 +1891,12 @@
 
         // 1. Check for token in URL query params if returning from redirect
         const urlParams = new URLSearchParams(window.location.search);
-        const discordError = urlParams.get('discord_login_error') === 'account_not_registered'
-            ? 'บัญชี Discord นี้ยังไม่มีสิทธิ์ในระบบ OIG กรุณาตรวจสอบว่าใช้บัญชีที่ลงทะเบียนไว้ หรือติดต่อผู้ดูแลระบบ'
-            : '';
+        const discordErrors = {
+            account_not_registered: 'บัญชี Discord นี้ยังไม่มีสิทธิ์ในระบบ OIG กรุณาตรวจสอบว่าใช้บัญชีที่ลงทะเบียนไว้ หรือติดต่อผู้ดูแลระบบ',
+            session_expired: 'การเข้าสู่ระบบด้วย Discord หมดเวลาหรือถูกเปิดซ้ำ (ค้างที่หน้า Discord เกิน 5 นาที หรือกดรีเฟรช/ย้อนกลับ) กรุณากดล็อกอินด้วย Discord ใหม่อีกครั้ง',
+            discord_cancelled: 'ยกเลิกการเข้าสู่ระบบด้วย Discord กดล็อกอินด้วย Discord เพื่อลองใหม่ได้'
+        };
+        const discordError = discordErrors[urlParams.get('discord_login_error')] || '';
         const returnedToken = urlParams.get('token');
         if (returnedToken) {
             accessToken = returnedToken;

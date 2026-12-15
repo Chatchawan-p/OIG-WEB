@@ -3,6 +3,7 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -77,6 +78,16 @@ func (h *AuthHandler) DiscordLogin(c *gin.Context) {
 func (h *AuthHandler) DiscordCallback(c *gin.Context) {
 	expectedState, err := c.Cookie(oauthStateCookie)
 	if err != nil || expectedState == "" || c.Query("state") == "" || expectedState != c.Query("state") {
+		// A browser coming back from Discord with a stale or missing state cookie (page reloaded, more than five
+		// minutes at Discord, cookies blocked) is sent to the sign-in page with a message. A request that carries
+		// neither code nor state is not part of a login and keeps the plain 401.
+		if c.Query("code") != "" || c.Query("state") != "" {
+			if frontend := h.loginReturnURL(c); frontend != nil {
+				h.clearLoginCookies(c)
+				h.redirectLoginError(c, frontend, "session_expired")
+				return
+			}
+		}
 		response.FromError(c, apperror.ErrUnauthorized)
 		return
 	}
@@ -86,13 +97,15 @@ func (h *AuthHandler) DiscordCallback(c *gin.Context) {
 		h.clearCookie(c, returnToCookie, discordCallbackPath)
 	}
 	frontend := allowedReturnURL(returnTo, h.allowedOrigins)
+	if c.Query("code") == "" && c.Query("error") != "" && frontend != nil {
+		// The person pressed Cancel (or Discord refused) on the authorization page.
+		h.redirectLoginError(c, frontend, "discord_cancelled")
+		return
+	}
 	result, err := h.service.Callback(c.Request.Context(), c.Query("code"))
 	if err != nil {
 		if frontend != nil && errors.Is(err, apperror.ErrForbidden) {
-			query := frontend.Query()
-			query.Set("discord_login_error", "account_not_registered")
-			frontend.RawQuery = query.Encode()
-			c.Redirect(http.StatusSeeOther, frontend.String())
+			h.redirectLoginError(c, frontend, "account_not_registered")
 			return
 		}
 		response.FromError(c, err)
@@ -170,6 +183,36 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	}
 	h.clearCookie(c, appmiddleware.AccessCookieName, "/api/v1")
 	response.Success(c, http.StatusOK, "logout completed successfully", nil)
+}
+
+// loginReturnURL is where a failed browser login goes back to: the destination remembered when the login started,
+// or the only configured frontend origin when that cookie is gone. With several origins and no cookie it is nil.
+func (h *AuthHandler) loginReturnURL(c *gin.Context) *url.URL {
+	if returnTo, err := c.Cookie(returnToCookie); err == nil {
+		if destination := allowedReturnURL(returnTo, h.allowedOrigins); destination != nil {
+			return destination
+		}
+	}
+	if len(h.allowedOrigins) == 1 {
+		if destination, err := url.Parse(h.allowedOrigins[0] + "/"); err == nil && destination.IsAbs() {
+			return destination
+		}
+	}
+	return nil
+}
+
+func (h *AuthHandler) clearLoginCookies(c *gin.Context) {
+	h.clearCookie(c, oauthStateCookie, discordCallbackPath)
+	h.clearCookie(c, returnToCookie, discordCallbackPath)
+}
+
+// redirectLoginError sends the browser back to the frontend; the page shows the message for the error code.
+func (h *AuthHandler) redirectLoginError(c *gin.Context, frontend *url.URL, code string) {
+	destination := *frontend
+	query := destination.Query()
+	query.Set("discord_login_error", code)
+	destination.RawQuery = query.Encode()
+	c.Redirect(http.StatusSeeOther, destination.String())
 }
 
 func (h *AuthHandler) setCookie(c *gin.Context, name, value string, maxAge int, path string) {
