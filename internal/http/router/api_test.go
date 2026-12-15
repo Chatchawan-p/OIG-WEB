@@ -42,6 +42,11 @@ func buildAPITestFixture(t *testing.T, role model.Role) (*gin.Engine, string, *m
 
 func buildAPITestFixtureWithOrigins(t *testing.T, role model.Role, origins []string) (*gin.Engine, string, *memory.Store) {
 	t.Helper()
+	return buildAPITestFixtureWithLogger(t, role, origins, slog.New(slog.NewTextHandler(io.Discard, nil)))
+}
+
+func buildAPITestFixtureWithLogger(t *testing.T, role model.Role, origins []string, log *slog.Logger) (*gin.Engine, string, *memory.Store) {
+	t.Helper()
 	store := memory.New()
 	user := model.User{UserID: "usr_test", DiscordID: "discord_test", DisplayName: "Tester", Role: role}
 	store.SeedUsers(user)
@@ -60,7 +65,6 @@ func buildAPITestFixtureWithOrigins(t *testing.T, role model.Role, origins []str
 	penaltyService := service.NewPenaltyService(store, evidenceStore, policy, apiClock)
 	adminService := service.NewAdminService(store, policy, apiClock).WithImageStorage(evidenceStore)
 	cfg := config.Config{AppEnv: "test", CORSAllowedOrigins: origins, JWTExpiration: 15 * time.Minute, EvidenceMaxBytes: 1024}
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	router := New(cfg, log, checkerStub{}, Dependencies{Auth: authService, Passkey: passkeys, Password: service.NewPasswordService(store, authService, false), Members: memberService, Penalties: penaltyService, Admin: adminService, Policy: policy})
 	return router, apiTestToken(t, user), store
 }
@@ -456,6 +460,38 @@ func TestOAuthStateMismatchPicksOriginServedFromRequestHost(t *testing.T) {
 	engine.ServeHTTP(other, httptest.NewRequest(http.MethodGet, "http://elsewhere.example/api/v1/auth/discord/callback?code=c&state=s", nil))
 	if other.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 for an unknown host, got %d", other.Code)
+	}
+}
+
+func TestDiscordCodeExchangeFailureIsLoggedAndReturnsToSignIn(t *testing.T) {
+	var logs strings.Builder
+	engine, _, _ := buildAPITestFixtureWithLogger(t, model.RoleAdmin, []string{"http://localhost:3000"}, slog.New(slog.NewTextHandler(&logs, nil)))
+	client := &http.Client{Transport: discordTestTransport(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusUnauthorized, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"error":"invalid_client"}`))}, nil
+	})}
+	for _, tc := range []struct {
+		name, returnTo, location string
+		status                   int
+	}{
+		{"browser login", "http://localhost:3000/", "http://localhost:3000/?discord_login_error=discord_failed", http.StatusSeeOther},
+		{"API login", "", "", http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/discord/callback?code=c&state=s", nil)
+			request = request.WithContext(context.WithValue(request.Context(), oauth2.HTTPClient, client))
+			request.AddCookie(&http.Cookie{Name: "oig_oauth_state", Value: "s"})
+			if tc.returnTo != "" {
+				request.AddCookie(&http.Cookie{Name: "oig_return_to", Value: url.QueryEscape(tc.returnTo)})
+			}
+			recorder := httptest.NewRecorder()
+			engine.ServeHTTP(recorder, request)
+			if recorder.Code != tc.status || recorder.Header().Get("Location") != tc.location {
+				t.Fatalf("status=%d location=%q body=%s", recorder.Code, recorder.Header().Get("Location"), recorder.Body)
+			}
+		})
+	}
+	if !strings.Contains(logs.String(), "invalid_client") {
+		t.Fatalf("expected the Discord reason in the request log, got %q", logs.String())
 	}
 }
 

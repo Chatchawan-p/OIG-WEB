@@ -108,6 +108,15 @@ func (h *AuthHandler) DiscordCallback(c *gin.Context) {
 			h.redirectLoginError(c, frontend, "account_not_registered")
 			return
 		}
+		if errors.Is(err, apperror.ErrUnauthorized) {
+			// Discord refused the code or the identity request. The client only sees a generic message, so the
+			// reason (for example invalid_client after a secret change) goes to the request log.
+			_ = c.Error(err)
+			if frontend != nil {
+				h.redirectLoginError(c, frontend, "discord_failed")
+				return
+			}
+		}
 		response.FromError(c, err)
 		return
 	}
