@@ -48,6 +48,17 @@ func (s *Store) RecordPasskeyLogin(ctx context.Context, user model.User, credent
 	return s.updateLoginUserWithAudit(ctx, filter, bson.M{"$set": bson.M{"passkey": credential}}, audit)
 }
 
+func (s *Store) RemovePasskey(ctx context.Context, user model.User, audit model.AuditLog) error {
+	filter := loginUserFilter(user)
+	filter["passkey"] = user.Passkey
+	update := bson.M{
+		"$set":   bson.M{"updated_at": audit.CreatedAt},
+		"$unset": bson.M{"passkey": "", "passkey_id_hash": ""},
+		"$inc":   bson.M{"token_version": 1},
+	}
+	return s.updateLoginUserWithAudit(ctx, filter, update, audit)
+}
+
 func loginUserFilter(user model.User) bson.M {
 	filter := bson.M{"user_id": user.UserID, "token_version": user.TokenVersion, "police_id": user.PoliceID}
 	if user.PoliceID == "" {

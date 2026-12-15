@@ -64,6 +64,25 @@ func (h *PasskeyHandler) SetPoliceID(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Police ID saved", nil)
 }
 
+// ResetPasskey godoc
+// @Summary Delete another user's Passkey
+// @Description Owner only. Removes the user's Passkey so they can register a new one, keeping their Police ID and password, and ends the account's open sessions. Not for Owner accounts or the caller's own account. 404 when the user has no Passkey.
+// @Tags Authentication
+// @Security BearerAuth
+// @Produce json
+// @Param id path string true "Stable user ID"
+// @Param Origin header string true "Configured frontend origin"
+// @Success 200 {object} response.Envelope
+// @Failure 401,403,404,409 {object} response.Envelope
+// @Router /api/v1/users/{id}/passkey [delete]
+func (h *PasskeyHandler) ResetPasskey(c *gin.Context) {
+	if err := h.service.ResetPasskey(c.Request.Context(), appmiddleware.MustActor(c), c.Param("id")); err != nil {
+		response.FromError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Passkey removed", nil)
+}
+
 // BeginRegistration godoc
 // @Summary Start passkey registration for the signed-in user
 // @Description Requires a linked Police ID. Returns WebAuthn creation options and sets a short-lived state cookie.

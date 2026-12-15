@@ -20,6 +20,22 @@ func (s *Store) FindUserByPoliceID(_ context.Context, policeID string) (model.Us
 	return model.User{}, apperror.ErrNotFound
 }
 
+func (s *Store) RemovePasskey(_ context.Context, expected model.User, audit model.AuditLog) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	user, ok := s.Users[expected.UserID]
+	if !ok || user.TokenVersion != expected.TokenVersion || user.PoliceID != expected.PoliceID ||
+		len(user.Passkey) == 0 || !bytes.Equal(user.Passkey, expected.Passkey) {
+		return apperror.ErrConflict
+	}
+	user.Passkey, user.PasskeyIDHash = nil, ""
+	user.TokenVersion++
+	user.UpdatedAt = audit.CreatedAt
+	s.Users[user.UserID] = user
+	s.Audits = append(s.Audits, audit)
+	return nil
+}
+
 func (s *Store) SetUserPoliceID(_ context.Context, expected model.User, policeID string, audit model.AuditLog) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

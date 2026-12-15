@@ -869,7 +869,10 @@
                         <h4 class="font-bold text-navy">Passkey</h4>
                         <p id="passkey-status" class="text-xs text-slate-600" role="status"></p>
                     </div>
-                    <button type="button" id="register-passkey" onclick="registerPasskey()" class="hidden bg-navy text-gold font-bold px-4 py-2 rounded-lg text-sm disabled:opacity-60">ลงทะเบียน Passkey</button>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" id="register-passkey" onclick="registerPasskey()" class="hidden bg-navy text-gold font-bold px-4 py-2 rounded-lg text-sm disabled:opacity-60">ลงทะเบียน Passkey</button>
+                        <button type="button" id="remove-passkey" onclick="removePasskey()" class="hidden rounded-lg border border-rose-200 bg-white px-4 py-2 text-sm font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-60">ลบ Passkey</button>
+                    </div>
                 </div>
             </div>
 
@@ -1707,6 +1710,7 @@
         const button = document.getElementById('register-passkey');
         const status = document.getElementById('passkey-status');
         button.classList.toggle('hidden', !user.policeId || user.hasPasskey || user.role === 'Guest');
+        document.getElementById('remove-passkey').classList.toggle('hidden', !user.policeId || !user.hasPasskey || user.role === 'Guest');
         status.innerText = user.hasPasskey ? `ลงทะเบียนแล้ว (Police ID ${user.policeId})` :
             user.policeId ? `Police ID ${user.policeId}` : 'ให้ Owner ผูก Police ID กับบัญชีนี้ก่อนลงทะเบียน';
     }
@@ -1726,6 +1730,46 @@
         } finally {
             button.disabled = false;
         }
+    }
+
+    // Deleting your own Passkey lets you register a new one when it no longer works. An account with a password
+    // must give it, so a borrowed or left-open session cannot swap the Passkey.
+    async function removePasskey() {
+        const button = document.getElementById('remove-passkey');
+        if (button.disabled || !currentUser?.hasPasskey) return;
+        const needsPassword = !!currentUser.hasPassword;
+        const result = await Swal.fire({
+            ...userSettingsDialog,
+            icon: 'warning',
+            titleText: 'ลบ Passkey ของคุณ?',
+            html: `<div class="space-y-2 text-left text-sm text-slate-600">
+                <p>ลบแล้วจะเข้าสู่ระบบด้วย Passkey เดิมไม่ได้ จนกว่าจะลงทะเบียนใหม่ (กดปุ่ม “ลงทะเบียน Passkey” ได้ทันทีหลังลบ)</p>
+                <p>เซสชันอื่นของบัญชีนี้จะถูกยกเลิก ส่วน Police ID และรหัสผ่านยังใช้ได้ตามเดิม</p>
+            </div>`,
+            ...(needsPassword ? {
+                input: 'password',
+                inputLabel: 'รหัสผ่านปัจจุบัน (ยืนยันว่าเป็นคุณ)',
+                inputAttributes: { autocomplete: 'current-password' },
+                inputValidator: value => value ? undefined : 'กรุณากรอกรหัสผ่านปัจจุบัน'
+            } : {}),
+            confirmButtonText: 'ลบ Passkey',
+            preConfirm: async value => {
+                try {
+                    return await api('/auth/passkey/remove', { method: 'POST', body: needsPassword ? { currentPassword: value } : undefined });
+                } catch (err) {
+                    Swal.showValidationMessage(err.details?.some(field => field.field === 'currentPassword') ? 'รหัสผ่านปัจจุบันไม่ถูกต้อง'
+                        : err.status === 429 ? 'ลองรหัสผ่านหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่'
+                        : err.status === 404 ? 'ไม่พบ Passkey ของบัญชีนี้ (อาจถูกลบไปแล้ว) กรุณารีเฟรชหน้า'
+                        : 'ลบ Passkey ไม่สำเร็จ กรุณาลองอีกครั้ง');
+                    return false;
+                }
+            }
+        });
+        if (!result.isConfirmed) return;
+        useCookieSession();
+        currentUser = result.value;
+        renderPasskeySettings(currentUser);
+        toast.success('ลบ Passkey แล้ว', 'กด “ลงทะเบียน Passkey” เพื่อสร้างใหม่ได้ทันที');
     }
 
     async function logout() {
@@ -5508,6 +5552,8 @@
             if (nameButton) return updateUserName(nameButton.dataset.nameUser);
             const roleButton = event.target.closest('button[data-role-user]');
             if (roleButton) return updateRole(roleButton.dataset.roleUser);
+            const resetPasskeyButton = event.target.closest('button[data-reset-passkey-user]');
+            if (resetPasskeyButton) return resetUserPasskey(resetPasskeyButton.dataset.resetPasskeyUser);
             const closeButton = event.target.closest('button[data-close-user]');
             if (closeButton) return closeUserAccount(closeButton.dataset.closeUser);
         };
@@ -5523,8 +5569,8 @@
                             ? `<button type="button" class="user-role-chip" data-role="${escapeHtml(u.role)}" data-role-user="${escapeHtml(u.id)}" aria-label="ปรับยศ ${escapeHtml(u.name)} (ปัจจุบัน ${escapeHtml(u.role)})" title="คลิกเพื่อปรับยศ">${escapeHtml(u.role)}</button>`
                             : `<span class="user-role-chip" data-role="${escapeHtml(u.role)}"${u.role === 'Owner' ? ' title="ยศ Owner ถูกล็อก"' : ''}>${u.role === 'Owner' ? '<i class="fa-solid fa-lock text-[11px]" aria-hidden="true"></i><span class="sr-only">ยศถูกล็อก </span>' : ''}${escapeHtml(u.role)}</span>`}
                     </td>
-                    ${canManageAccount ? `<td data-label="Police ID" class="p-2.5 whitespace-nowrap"><button type="button" class="user-pid-chip${u.policeId ? '' : ' unbound'}" data-police-id-user="${escapeHtml(u.id)}" aria-label="ตั้งค่า Police ID ของ ${escapeHtml(u.name)}${u.temporaryPasswordExpiresAt ? ' (มีรหัสผ่านชั่วคราว)' : ''}" title="${u.temporaryPasswordExpiresAt ? `รหัสผ่านชั่วคราว ${escapeHtml(temporaryPasswordNote(u.temporaryPasswordExpiresAt))} · ` : ''}คลิกเพื่อตั้งค่า Police ID">${escapeHtml(u.policeId || 'ผูก Police ID')}${u.temporaryPasswordExpiresAt ? '<i class="fa-solid fa-key text-[10px]" aria-hidden="true"></i>' : ''}</button></td>` : ''}
-                    ${canManageAccount ? `<td data-label="จัดการ" class="p-2.5 whitespace-nowrap text-right">${canCloseUser(u) ? `<button type="button" data-close-user="${escapeHtml(u.id)}" class="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50" aria-label="ปิดบัญชี ${escapeHtml(u.name)}" title="ปิดบัญชีนี้ (เก็บประวัติไว้)"><i class="fa-solid fa-user-slash mr-1" aria-hidden="true"></i>ปิดบัญชี</button>` : ''}</td>` : ''}
+                    ${canManageAccount ? `<td data-label="Police ID" class="p-2.5 whitespace-nowrap"><button type="button" class="user-pid-chip${u.policeId ? '' : ' unbound'}" data-police-id-user="${escapeHtml(u.id)}" aria-label="ตั้งค่า Police ID ของ ${escapeHtml(u.name)}${u.temporaryPasswordExpiresAt ? ' (มีรหัสผ่านชั่วคราว)' : ''}${u.hasPasskey ? ' (ลงทะเบียน Passkey แล้ว)' : ''}" title="${u.temporaryPasswordExpiresAt ? `รหัสผ่านชั่วคราว ${escapeHtml(temporaryPasswordNote(u.temporaryPasswordExpiresAt))} · ` : ''}${u.hasPasskey ? 'ลงทะเบียน Passkey แล้ว · ' : ''}คลิกเพื่อตั้งค่า Police ID">${escapeHtml(u.policeId || 'ผูก Police ID')}${u.temporaryPasswordExpiresAt ? '<i class="fa-solid fa-key text-[10px]" aria-hidden="true"></i>' : ''}${u.hasPasskey ? '<i class="fa-solid fa-fingerprint text-[10px]" aria-hidden="true"></i>' : ''}</button></td>` : ''}
+                    ${canManageAccount ? `<td data-label="จัดการ" class="p-2.5 whitespace-nowrap text-right">${canResetUserPasskey(u) ? `<button type="button" data-reset-passkey-user="${escapeHtml(u.id)}" class="mr-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-navy hover:bg-slate-50" aria-label="ล้าง Passkey ของ ${escapeHtml(u.name)}" title="ล้าง Passkey ของบัญชีนี้ ให้ลงทะเบียนใหม่ได้"><i class="fa-solid fa-fingerprint mr-1" aria-hidden="true"></i>ล้าง Passkey</button>` : ''}${canCloseUser(u) ? `<button type="button" data-close-user="${escapeHtml(u.id)}" class="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50" aria-label="ปิดบัญชี ${escapeHtml(u.name)}" title="ปิดบัญชีนี้ (เก็บประวัติไว้)"><i class="fa-solid fa-user-slash mr-1" aria-hidden="true"></i>ปิดบัญชี</button>` : ''}</td>` : ''}
                 </tr>`).join('')
             : `<tr><td colspan="${canManageAccount ? 5 : 3}" class="p-4 text-center text-xs text-slate-400">ไม่พบข้อมูลผู้ใช้งาน</td></tr>`;
     }
@@ -5554,6 +5600,36 @@
         invalidateCache('auditLogs');
         await loadRoles(true);
         loadAuditLogs(true);
+    }
+
+    // Owners can clear the Passkey of another (non-Owner) user, for example after a lost device.
+    const canResetUserPasskey = u => currentUser?.role === 'Owner' && u.id !== currentUser.id && u.role !== 'Owner'
+        && !!u.hasPasskey && !isClosedUser(u);
+
+    async function resetUserPasskey(userId) {
+        const user = (OIG_CACHE.users || []).find(item => item.id === userId);
+        if (!user || !canResetUserPasskey(user)) return;
+        const result = await Swal.fire({
+            ...userSettingsDialog,
+            icon: 'warning',
+            titleText: `ล้าง Passkey ของ ${user.name}?`,
+            html: `<div class="space-y-2 text-left text-sm text-slate-600">
+                <p>Passkey ที่ลงทะเบียนไว้จะใช้ไม่ได้อีก และเซสชันที่เปิดอยู่ของบัญชีนี้จะถูกยกเลิก</p>
+                <p>Police ID และรหัสผ่านยังอยู่ ผู้ใช้เข้าด้วยรหัสผ่าน (หรือรหัสผ่านชั่วคราว) แล้วลงทะเบียน Passkey ใหม่ได้เอง</p>
+            </div>`,
+            confirmButtonText: 'ล้าง Passkey',
+            preConfirm: async () => {
+                try {
+                    return await api(`/users/${encodeURIComponent(userId)}/passkey`, { method: 'DELETE' });
+                } catch (err) {
+                    Swal.showValidationMessage(err.status === 404 ? 'บัญชีนี้ไม่มี Passkey แล้ว กรุณาโหลดรายการใหม่' : err.status === 403 ? 'ล้าง Passkey ของบัญชีนี้ไม่ได้' : 'ล้าง Passkey ไม่สำเร็จ กรุณาลองอีกครั้ง');
+                    return false;
+                }
+            }
+        });
+        if (!result.isConfirmed) return;
+        await afterUserAccountChange();
+        toast.success('ล้าง Passkey แล้ว', `${user.name} ลงทะเบียน Passkey ใหม่ได้`);
     }
 
     async function closeUserAccount(userId) {

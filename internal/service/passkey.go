@@ -103,6 +103,31 @@ func (s *PasskeyService) SetPoliceID(ctx context.Context, actor model.User, targ
 	return s.users.SetUserPoliceID(ctx, target, policeID, audit)
 }
 
+// ResetPasskey deletes another user's Passkey (Owner only), for example when their device was lost or the Passkey
+// stopped working. Their Police ID and password stay, other sessions of the account end, and they can register a
+// new Passkey after signing in. Owners and the caller's own account are left to the self-service removal.
+func (s *PasskeyService) ResetPasskey(ctx context.Context, actor model.User, targetID string) error {
+	if actor.Role != model.RoleOwner {
+		return apperror.ErrForbidden
+	}
+	target, err := s.users.FindUserByID(ctx, targetID)
+	if err != nil {
+		return err
+	}
+	if !target.Active() || len(target.Passkey) == 0 {
+		return apperror.ErrNotFound
+	}
+	if target.UserID == actor.UserID || target.Role == model.RoleOwner {
+		return apperror.ErrForbidden
+	}
+	description := fmt.Sprintf("ล้าง Passkey ของ %s (%s) และยกเลิกเซสชันเดิม", target.DisplayName, target.DiscordID)
+	audit, err := newAudit(actor, "user.passkey_reset", "user", target.UserID, description, s.auth.now())
+	if err != nil {
+		return err
+	}
+	return s.users.RemovePasskey(ctx, target, audit)
+}
+
 func (s *PasskeyService) BeginRegistration(actor model.User) (*protocol.CredentialCreation, string, error) {
 	if actor.Role == model.RoleGuest || actor.PoliceID == "" {
 		return nil, "", apperror.ErrForbidden

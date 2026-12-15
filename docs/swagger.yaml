@@ -591,6 +591,11 @@ definitions:
         - Guest
         type: string
     type: object
+  dto.RemovePasskeyRequest:
+    properties:
+      currentPassword:
+        type: string
+    type: object
   dto.RenameUserRequest:
     properties:
       name:
@@ -747,6 +752,10 @@ definitions:
         type: string
       discordId:
         type: string
+      hasPasskey:
+        description: HasPasskey is shown to Owners so they can tell who could use
+          a Passkey reset.
+        type: boolean
       id:
         type: string
       name:
@@ -1227,6 +1236,66 @@ paths:
       security:
       - BearerAuth: []
       summary: Register the signed-in user's passkey
+      tags:
+      - Authentication
+  /api/v1/auth/passkey/remove:
+    post:
+      consumes:
+      - application/json
+      description: Lets the account holder remove their Passkey and register a new
+        one. An account with a password must supply it as currentPassword. Other sessions
+        of the account end and the current cookie is refreshed. 404 when there is
+        no Passkey.
+      parameters:
+      - description: Allowed frontend origin
+        in: header
+        name: Origin
+        required: true
+        type: string
+      - description: Current password when the account has one
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/dto.RemovePasskeyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.AuthUser'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Delete the signed-in user's own Passkey
       tags:
       - Authentication
   /api/v1/auth/password:
@@ -2419,6 +2488,51 @@ paths:
       summary: Change an account's display name
       tags:
       - Users
+  /api/v1/users/{id}/passkey:
+    delete:
+      description: Owner only. Removes the user's Passkey so they can register a new
+        one, keeping their Police ID and password, and ends the account's open sessions.
+        Not for Owner accounts or the caller's own account. 404 when the user has
+        no Passkey.
+      parameters:
+      - description: Stable user ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Configured frontend origin
+        in: header
+        name: Origin
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: Delete another user's Passkey
+      tags:
+      - Authentication
   /api/v1/users/{id}/police-id:
     patch:
       consumes:

@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -114,4 +116,30 @@ func (h *PasswordHandler) IssueTemporary(c *gin.Context) {
 		return
 	}
 	response.Success(c, http.StatusOK, "temporary password issued", dto.TemporaryPassword{Password: issued.Password, ExpiresAt: issued.ExpiresAt})
+}
+
+// RemovePasskey godoc
+// @Summary Delete the signed-in user's own Passkey
+// @Description Lets the account holder remove their Passkey and register a new one. An account with a password must supply it as currentPassword. Other sessions of the account end and the current cookie is refreshed. 404 when there is no Passkey.
+// @Tags Authentication
+// @Security BearerAuth
+// @Accept json
+// @Produce json
+// @Param Origin header string true "Allowed frontend origin"
+// @Param body body dto.RemovePasskeyRequest false "Current password when the account has one"
+// @Success 200 {object} response.Envelope{data=dto.AuthUser}
+// @Failure 400,401,403,404,409,429 {object} response.Envelope
+// @Router /api/v1/auth/passkey/remove [post]
+func (h *PasswordHandler) RemovePasskey(c *gin.Context) {
+	var request dto.RemovePasskeyRequest
+	if err := c.ShouldBindJSON(&request); err != nil && !errors.Is(err, io.EOF) {
+		response.FromError(c, validationError("currentPassword", "must be a string"))
+		return
+	}
+	result, err := h.service.RemovePasskey(c.Request.Context(), appmiddleware.MustActor(c), request.CurrentPassword, c.ClientIP())
+	if err != nil {
+		response.FromError(c, err)
+		return
+	}
+	h.auth.completeSession(c, result, "passkey removed")
 }

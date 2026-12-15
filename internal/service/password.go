@@ -164,18 +164,8 @@ func (s *PasswordService) Set(ctx context.Context, actor model.User, currentPass
 
 	action, description := "auth.password_set", "ตั้งรหัสผ่านสำหรับเข้าสู่ระบบ"
 	if len(actor.PasswordHash) != 0 {
-		if !s.validPasswordLength(currentPassword) {
-			return AuthResult{}, incorrectCurrentPassword()
-		}
-		if err := s.allowAttempts(ctx, actor.PoliceID, clientIP); err != nil {
+		if err := s.checkCurrentPassword(ctx, actor, currentPassword, clientIP); err != nil {
 			return AuthResult{}, err
-		}
-		verified, err := s.verify(ctx, currentPassword, actor.PasswordHash)
-		if err != nil {
-			return AuthResult{}, err
-		}
-		if !verified || s.temporaryPasswordExpired(actor) {
-			return AuthResult{}, incorrectCurrentPassword()
 		}
 		action, description = "auth.password_changed", "เปลี่ยนรหัสผ่านสำหรับเข้าสู่ระบบ"
 	}
@@ -198,6 +188,57 @@ func (s *PasswordService) Set(ctx context.Context, actor model.User, currentPass
 		return AuthResult{}, err
 	}
 	if err := s.users.SavePassword(ctx, actor, hash, audit); err != nil {
+		return AuthResult{}, err
+	}
+	return result, nil
+}
+
+// checkCurrentPassword proves the person at the keyboard knows the account's password before a sensitive change.
+// A temporary password past its expiry counts as wrong.
+func (s *PasswordService) checkCurrentPassword(ctx context.Context, actor model.User, currentPassword, clientIP string) error {
+	if !s.validPasswordLength(currentPassword) {
+		return incorrectCurrentPassword()
+	}
+	if err := s.allowAttempts(ctx, actor.PoliceID, clientIP); err != nil {
+		return err
+	}
+	verified, err := s.verify(ctx, currentPassword, actor.PasswordHash)
+	if err != nil {
+		return err
+	}
+	if !verified || s.temporaryPasswordExpired(actor) {
+		return incorrectCurrentPassword()
+	}
+	return nil
+}
+
+// RemovePasskey lets a signed-in user delete their own Passkey so they can register a new one (for example when
+// it no longer works on this site). An account with a password must supply it, so a borrowed or left-open session
+// cannot swap the Passkey. Other sessions of the account end; the returned session replaces the current one.
+func (s *PasswordService) RemovePasskey(ctx context.Context, actor model.User, currentPassword, clientIP string) (AuthResult, error) {
+	if actor.PoliceID == "" || actor.Role == model.RoleGuest {
+		return AuthResult{}, apperror.ErrForbidden
+	}
+	if len(actor.Passkey) == 0 {
+		return AuthResult{}, apperror.ErrNotFound
+	}
+	if len(actor.PasswordHash) != 0 {
+		if err := s.checkCurrentPassword(ctx, actor, currentPassword, clientIP); err != nil {
+			return AuthResult{}, err
+		}
+	}
+	audit, err := newAudit(actor, "auth.passkey_removed", "user", actor.UserID, "ลบ Passkey ของตัวเอง", s.auth.now())
+	if err != nil {
+		return AuthResult{}, err
+	}
+	updated := actor
+	updated.Passkey, updated.PasskeyIDHash = nil, ""
+	updated.TokenVersion++
+	result, err := s.auth.issue(updated)
+	if err != nil {
+		return AuthResult{}, err
+	}
+	if err := s.users.RemovePasskey(ctx, actor, audit); err != nil {
 		return AuthResult{}, err
 	}
 	return result, nil

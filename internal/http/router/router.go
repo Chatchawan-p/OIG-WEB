@@ -104,6 +104,7 @@ func registerAPI(engine *gin.Engine, cfg config.Config, dependencies Dependencie
 		api.POST("/auth/password/login", passwords.RequireOrigin, passwords.Login)
 		protected.PATCH("/auth/password", passwords.RequireOrigin, passwords.Set)
 		protected.POST("/users/:id/temporary-password", passwords.RequireOrigin, passwords.IssueTemporary)
+		protected.POST("/auth/passkey/remove", passwords.RequireOrigin, passwords.RemovePasskey)
 	}
 	if dependencies.Passkey != nil {
 		passkeys := handler.NewPasskeyHandler(dependencies.Passkey, authHandler)
@@ -114,6 +115,7 @@ func registerAPI(engine *gin.Engine, cfg config.Config, dependencies Dependencie
 		register.POST("/begin", passkeys.BeginRegistration)
 		register.POST("/finish", passkeys.FinishRegistration)
 		protected.PATCH("/users/:id/police-id", passkeys.RequireOrigin, passkeys.SetPoliceID)
+		protected.DELETE("/users/:id/passkey", passkeys.RequireOrigin, passkeys.ResetPasskey)
 	}
 
 	protected.GET("/members", appmiddleware.Require(dependencies.Policy, authz.ReadMembers), memberHandler.List)

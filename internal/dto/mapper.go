@@ -44,7 +44,7 @@ func RuleFromModel(item model.PenaltyRule) PenaltyRule {
 }
 
 func UserFromModel(item model.User) User {
-	return User{ID: item.UserID, DiscordID: item.DiscordID, PoliceID: item.PoliceID, Name: item.DisplayName, Avatar: item.AvatarURL, Role: string(item.Role), DeactivatedAt: item.DeactivatedAt, TemporaryPasswordExpiresAt: item.PasswordExpiresAt, CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt}
+	return User{ID: item.UserID, DiscordID: item.DiscordID, PoliceID: item.PoliceID, Name: item.DisplayName, Avatar: item.AvatarURL, Role: string(item.Role), DeactivatedAt: item.DeactivatedAt, HasPasskey: len(item.Passkey) != 0, TemporaryPasswordExpiresAt: item.PasswordExpiresAt, CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt}
 }
 
 func AuthUserFromModel(item model.User, passwordMinLength int) AuthUser {

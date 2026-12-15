@@ -35,6 +35,11 @@ type TemporaryPassword struct {
 	ExpiresAt time.Time `json:"expiresAt"`
 }
 
+// RemovePasskeyRequest carries the current password when the account has one.
+type RemovePasskeyRequest struct {
+	CurrentPassword string `json:"currentPassword,omitempty"`
+}
+
 type PasswordLoginRequest struct {
 	PoliceID string `json:"policeId" binding:"required" example:"0012"`
 	Password string `json:"password" binding:"required"`

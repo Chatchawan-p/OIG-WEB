@@ -221,3 +221,11 @@ Owners asked for a way to give a newly added user a first password that expires,
 - Sign-in with an expired temporary password fails like a wrong password; it also cannot be used as the `currentPassword` when changing. Choosing a new password clears the expiry, so the user's own password never expires. Linking or removing a Police ID and closing the account clear the temporary password as they clear other credentials.
 - Audit `user.temporary_password_issued` records who issued it, for whom and until when, never the password.
 - Unresolved: there is no forced change on first sign-in; the user is only reminded in the account page. Re-issue is allowed at any time and replaces the previous temporary password.
+
+## Passkey removal (decision)
+
+Passkeys are bound to the site's domain and to the device or account that holds them, so one that was registered elsewhere (for example on `localhost` or another host) or lost with a device cannot be used. Until now the only way to clear one was to change the user's Police ID, which also clears the password. Assumption: legacy had no Passkeys, so this is a new rule rather than a migrated one.
+
+- A signed-in user can delete their own Passkey (`POST /auth/passkey/remove`). An account with a password must supply it, so a borrowed or left-open session cannot swap the Passkey; an account without one can delete directly. Other sessions end (token version bump) and the current session is refreshed.
+- An Owner can delete another user's Passkey (`DELETE /users/:id/passkey`) without touching the Police ID or password. Not for Owner accounts or the caller's own account, which use the self-service removal. The target's sessions end.
+- Audit `auth.passkey_removed` and `user.passkey_reset`. Registering a new Passkey is unchanged.

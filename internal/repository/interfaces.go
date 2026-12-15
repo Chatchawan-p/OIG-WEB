@@ -37,12 +37,16 @@ type PasskeyRepository interface {
 	SetUserPoliceID(context.Context, model.User, string, model.AuditLog) error
 	SavePasskey(context.Context, model.User, string, []byte, model.AuditLog) error
 	RecordPasskeyLogin(context.Context, model.User, []byte, string, time.Time, model.AuditLog) error
+	RemovePasskey(context.Context, model.User, model.AuditLog) error
 }
 
 type PasswordRepository interface {
 	FindUserByID(context.Context, string) (model.User, error)
 	FindUserByPoliceID(context.Context, string) (model.User, error)
 	SavePassword(context.Context, model.User, []byte, model.AuditLog) error
+	// RemovePasskey deletes the account's Passkey so a new one can be registered, and ends its open sessions.
+	// It returns apperror.ErrConflict when the account changed since it was read.
+	RemovePasskey(context.Context, model.User, model.AuditLog) error
 	// SaveTemporaryPassword replaces the account's password with one that stops working at expiresAt and ends its
 	// open sessions. It returns apperror.ErrConflict when the account changed since it was read.
 	SaveTemporaryPassword(ctx context.Context, target model.User, hash []byte, expiresAt time.Time, audit model.AuditLog) error

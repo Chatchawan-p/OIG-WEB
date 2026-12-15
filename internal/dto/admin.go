@@ -30,6 +30,8 @@ type User struct {
 	Role      string `json:"role"`
 	// DeactivatedAt is set for a closed account. Closed accounts stay in the list so audit entries keep their names.
 	DeactivatedAt *time.Time `json:"deactivatedAt,omitempty"`
+	// HasPasskey is shown to Owners so they can tell who could use a Passkey reset.
+	HasPasskey bool `json:"hasPasskey,omitempty"`
 	// TemporaryPasswordExpiresAt is shown to Owners while the account's password is a temporary one.
 	TemporaryPasswordExpiresAt *time.Time `json:"temporaryPasswordExpiresAt,omitempty"`
 	CreatedAt                  time.Time  `json:"createdAt"`
