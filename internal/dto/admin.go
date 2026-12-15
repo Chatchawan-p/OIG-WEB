@@ -30,8 +30,10 @@ type User struct {
 	Role      string `json:"role"`
 	// DeactivatedAt is set for a closed account. Closed accounts stay in the list so audit entries keep their names.
 	DeactivatedAt *time.Time `json:"deactivatedAt,omitempty"`
-	CreatedAt     time.Time  `json:"createdAt"`
-	UpdatedAt     time.Time  `json:"updatedAt"`
+	// TemporaryPasswordExpiresAt is shown to Owners while the account's password is a temporary one.
+	TemporaryPasswordExpiresAt *time.Time `json:"temporaryPasswordExpiresAt,omitempty"`
+	CreatedAt                  time.Time  `json:"createdAt"`
+	UpdatedAt                  time.Time  `json:"updatedAt"`
 }
 
 // ReactivateUserRequest opens a closed account again. Role defaults to Guest, which holds no permissions.

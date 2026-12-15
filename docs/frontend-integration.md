@@ -68,6 +68,8 @@ An Owner can provide `name` and `policeId` as optional strings when creating a u
 
 While signed in with a linked Police ID, send the new password to `PATCH /auth/password` as `{"password":"…"}`. Provide `currentPassword` when changing it. The response refreshes the current session cookie. `GET /auth/me` reports `hasPassword` and `passwordMinLength` for the current environment. Send `{"policeId":"0012","password":"…"}` to `POST /auth/password/login` to sign in. Both requests require an allowed HTTPS origin or loopback HTTP origin and cookies. Invalid credentials return `401` and excess attempts return `429`.
 
+An Owner can issue a temporary password with `POST /users/:id/temporary-password` (same allowed-origin rule). The response `{"password","expiresAt"}` is the only time the password is visible; show it once and do not store it. It works for 7 days, replaces the user's password and ends their sessions. While it is active, `GET /auth/me` returns `passwordExpiresAt` (prompt the user to change it) and `GET /users` returns `temporaryPasswordExpiresAt` to Owners. Choosing a new password with `PATCH /auth/password` (the temporary one is the `currentPassword`) clears the expiry.
+
 ## Police ID and Passkey
 
 Passkey endpoints accept requests from the configured frontend origin. Include cookies on both calls of each ceremony. An Owner links a Police ID with `PATCH /users/:id/police-id` using `{"policeId":"0012"}`. An empty string removes the link. Changing or removing an existing link clears the password and Passkey and revokes its sessions. `GET /auth/me` returns `policeId` when linked and `hasPasskey` for the current session.

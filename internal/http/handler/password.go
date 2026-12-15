@@ -95,3 +95,23 @@ func (h *PasswordHandler) Set(c *gin.Context) {
 	}
 	h.auth.completeSession(c, result, "password saved")
 }
+
+// IssueTemporary godoc
+// @Summary Issue a temporary password for a user
+// @Description Owner only. Replaces the user's password with a random one that works for 7 days and ends the account's open sessions. The password is returned once and is never stored in readable form. The user signs in with Police ID and this password, then chooses their own password. The account needs a linked Police ID, must not be a Guest or an Owner, and cannot be the caller's own.
+// @Tags Authentication
+// @Security BearerAuth
+// @Produce json
+// @Param id path string true "Stable user ID"
+// @Param Origin header string true "Allowed frontend origin"
+// @Success 200 {object} response.Envelope{data=dto.TemporaryPassword}
+// @Failure 400,401,403,404,409 {object} response.Envelope
+// @Router /api/v1/users/{id}/temporary-password [post]
+func (h *PasswordHandler) IssueTemporary(c *gin.Context) {
+	issued, err := h.service.IssueTemporary(c.Request.Context(), appmiddleware.MustActor(c), c.Param("id"))
+	if err != nil {
+		response.FromError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "temporary password issued", dto.TemporaryPassword{Password: issued.Password, ExpiresAt: issued.ExpiresAt})
+}

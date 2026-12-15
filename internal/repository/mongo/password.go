@@ -13,10 +13,26 @@ import (
 func (s *Store) SavePassword(ctx context.Context, user model.User, hash []byte, audit model.AuditLog) error {
 	filter := loginUserFilter(user)
 	filter["password_hash"] = nil
-	update := bson.M{"$set": bson.M{"password_hash": hash, "updated_at": audit.CreatedAt}}
+	// Choosing a password also ends any temporary one: the new password does not expire.
+	update := bson.M{"$set": bson.M{"password_hash": hash, "updated_at": audit.CreatedAt}, "$unset": bson.M{"password_expires_at": ""}}
 	if len(user.PasswordHash) != 0 {
 		filter["password_hash"] = user.PasswordHash
 		update["$inc"] = bson.M{"token_version": 1}
+	}
+	return s.updateLoginUserWithAudit(ctx, filter, update, audit)
+}
+
+func (s *Store) SaveTemporaryPassword(ctx context.Context, target model.User, hash []byte, expiresAt time.Time, audit model.AuditLog) error {
+	filter := loginUserFilter(target)
+	filter["deactivated_at"] = nil
+	filter["password_hash"] = nil
+	if len(target.PasswordHash) != 0 {
+		filter["password_hash"] = target.PasswordHash
+	}
+	// The account's open sessions end with the old password.
+	update := bson.M{
+		"$set": bson.M{"password_hash": hash, "password_expires_at": expiresAt, "updated_at": audit.CreatedAt},
+		"$inc": bson.M{"token_version": 1},
 	}
 	return s.updateLoginUserWithAudit(ctx, filter, update, audit)
 }

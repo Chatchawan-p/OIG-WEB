@@ -109,7 +109,7 @@ func (s *Store) UpdateUserDiscordIDWithAudit(ctx context.Context, userID, newDis
 	err := s.db.WithTransaction(ctx, func(tx context.Context) error {
 		update := bson.M{
 			"$set":   bson.M{"discord_id": newDiscordID, "updated_at": now},
-			"$unset": bson.M{"passkey": "", "passkey_id_hash": "", "police_id": "", "password_hash": ""},
+			"$unset": bson.M{"passkey": "", "passkey_id_hash": "", "police_id": "", "password_hash": "", "password_expires_at": ""},
 			"$inc":   bson.M{"token_version": 1},
 		}
 		err := s.users().FindOneAndUpdate(tx, bson.M{"user_id": userID}, update, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&updated)
@@ -179,7 +179,7 @@ func (s *Store) DeactivateUserWithAudit(ctx context.Context, user model.User, no
 			bson.M{"user_id": user.UserID, "token_version": user.TokenVersion, "deactivated_at": nil},
 			bson.M{
 				"$set":   bson.M{"deactivated_at": now, "updated_at": now},
-				"$unset": bson.M{"police_id": "", "passkey": "", "passkey_id_hash": "", "password_hash": ""},
+				"$unset": bson.M{"police_id": "", "passkey": "", "passkey_id_hash": "", "password_hash": "", "password_expires_at": ""},
 				"$inc":   bson.M{"token_version": 1},
 			})
 		if err != nil {

@@ -212,3 +212,12 @@ The Owner asked that a suspension follow the period chosen on the penalty and th
 
 Limits and open questions: (1) members suspended before this change carry no marker and must be restored by hand, because a manual suspension cannot be told apart from a penalty one. (2) One penalty record has one duration, so when several types are recorded together the longest one also applies to the suspension. (3) Month arithmetic overflows short months (31 January + 1 month ends 3 March).
 
+## Temporary passwords (decision)
+
+Owners asked for a way to give a newly added user a first password that expires, which the user then replaces themselves (and for users who cannot reach Discord, for example while Discord rate-limits the host). Assumption: legacy had no such feature, so this is a new rule rather than a migrated one.
+
+- Owner only (`POST /users/:id/temporary-password`). The server generates the password (12 characters from an unambiguous alphabet), returns it once, and stores only the Argon2id hash plus `password_expires_at` (now + 7 days).
+- Target must be an active account with a linked Police ID and a role other than Guest or Owner, and not the caller. Any earlier password is replaced and the account's token version is bumped, so open sessions end. This is a reset, not an addition.
+- Sign-in with an expired temporary password fails like a wrong password; it also cannot be used as the `currentPassword` when changing. Choosing a new password clears the expiry, so the user's own password never expires. Linking or removing a Police ID and closing the account clear the temporary password as they clear other credentials.
+- Audit `user.temporary_password_issued` records who issued it, for whom and until when, never the password.
+- Unresolved: there is no forced change on first sign-in; the user is only reminded in the account page. Re-issue is allowed at any time and replaces the previous temporary password.

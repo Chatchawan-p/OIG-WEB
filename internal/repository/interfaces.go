@@ -40,8 +40,12 @@ type PasskeyRepository interface {
 }
 
 type PasswordRepository interface {
+	FindUserByID(context.Context, string) (model.User, error)
 	FindUserByPoliceID(context.Context, string) (model.User, error)
 	SavePassword(context.Context, model.User, []byte, model.AuditLog) error
+	// SaveTemporaryPassword replaces the account's password with one that stops working at expiresAt and ends its
+	// open sessions. It returns apperror.ErrConflict when the account changed since it was read.
+	SaveTemporaryPassword(ctx context.Context, target model.User, hash []byte, expiresAt time.Time, audit model.AuditLog) error
 	UsePasswordAttempt(context.Context, string, time.Time, int) (bool, error)
 }
 

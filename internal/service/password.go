@@ -31,7 +31,19 @@ const (
 	passwordWindow                = 15 * time.Minute
 	passwordIPLimit               = 120
 	passwordAccountLimit          = 10
+
+	// TemporaryPasswordLifetime is how long a temporary password issued by an Owner keeps working.
+	TemporaryPasswordLifetime = 7 * 24 * time.Hour
+	temporaryPasswordLength   = 12
+	// No 0/O, 1/l/I: the password is read from a screen and typed by hand.
+	temporaryPasswordAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
 )
+
+// TemporaryPassword is shown to the Owner once, when it is issued. Only its hash is stored.
+type TemporaryPassword struct {
+	Password  string
+	ExpiresAt time.Time
+}
 
 type PasswordService struct {
 	users     repository.PasswordRepository
@@ -69,10 +81,76 @@ func (s *PasswordService) Login(ctx context.Context, policeID, password, clientI
 	if err != nil {
 		return AuthResult{}, err
 	}
-	if !verified || user.Role == model.RoleGuest {
+	if !verified || user.Role == model.RoleGuest || s.temporaryPasswordExpired(user) {
 		return AuthResult{}, apperror.ErrUnauthorized
 	}
 	return s.auth.issue(user)
+}
+
+// temporaryPasswordExpired reports whether the account's password was temporary and its time is over.
+func (s *PasswordService) temporaryPasswordExpired(user model.User) bool {
+	return user.PasswordExpiresAt != nil && !s.auth.now().Before(*user.PasswordExpiresAt)
+}
+
+// IssueTemporary replaces a user's password with a random temporary one (Owner only). It works for the
+// accounts that can sign in with a password: an active, linked, non-Guest account other than an Owner. Open
+// sessions of the account end. The user signs in with Police ID and this password until it expires, and
+// changes it themselves with Set, which makes the new password permanent.
+func (s *PasswordService) IssueTemporary(ctx context.Context, actor model.User, targetID string) (TemporaryPassword, error) {
+	if actor.Role != model.RoleOwner {
+		return TemporaryPassword{}, apperror.ErrForbidden
+	}
+	target, err := s.users.FindUserByID(ctx, targetID)
+	if err != nil {
+		return TemporaryPassword{}, err
+	}
+	if !target.Active() {
+		return TemporaryPassword{}, apperror.ErrNotFound
+	}
+	if target.UserID == actor.UserID || target.Role == model.RoleOwner {
+		return TemporaryPassword{}, apperror.ErrForbidden
+	}
+	if target.PoliceID == "" || target.Role == model.RoleGuest {
+		return TemporaryPassword{}, &apperror.ValidationError{Details: []apperror.FieldError{{Field: "userId", Message: "must have a linked Police ID and a role other than Guest"}}}
+	}
+	password, err := newTemporaryPassword()
+	if err != nil {
+		return TemporaryPassword{}, err
+	}
+	hash, err := s.newHash(ctx, password)
+	if err != nil {
+		return TemporaryPassword{}, err
+	}
+	now := s.auth.now()
+	expires := now.Add(TemporaryPasswordLifetime).UTC()
+	description := fmt.Sprintf("ออกรหัสผ่านชั่วคราวให้ %s (%s) ใช้ได้ถึง %s และยกเลิกเซสชันเดิม", target.DisplayName, target.DiscordID, expires.In(time.FixedZone("ICT", 7*60*60)).Format("2006-01-02 15:04"))
+	audit, err := newAudit(actor, "user.temporary_password_issued", "user", target.UserID, description, now)
+	if err != nil {
+		return TemporaryPassword{}, err
+	}
+	if err := s.users.SaveTemporaryPassword(ctx, target, hash, expires, audit); err != nil {
+		return TemporaryPassword{}, err
+	}
+	return TemporaryPassword{Password: password, ExpiresAt: expires}, nil
+}
+
+func newTemporaryPassword() (string, error) {
+	alphabet := temporaryPasswordAlphabet
+	// Discard bytes that would make some characters more likely than others.
+	limit := 256 - 256%len(alphabet)
+	password := make([]byte, 0, temporaryPasswordLength)
+	buffer := make([]byte, 32)
+	for len(password) < temporaryPasswordLength {
+		if _, err := rand.Read(buffer); err != nil {
+			return "", err
+		}
+		for _, b := range buffer {
+			if int(b) < limit && len(password) < temporaryPasswordLength {
+				password = append(password, alphabet[int(b)%len(alphabet)])
+			}
+		}
+	}
+	return string(password), nil
 }
 
 func (s *PasswordService) Set(ctx context.Context, actor model.User, currentPassword, password, clientIP string) (AuthResult, error) {
@@ -96,7 +174,7 @@ func (s *PasswordService) Set(ctx context.Context, actor model.User, currentPass
 		if err != nil {
 			return AuthResult{}, err
 		}
-		if !verified {
+		if !verified || s.temporaryPasswordExpired(actor) {
 			return AuthResult{}, incorrectCurrentPassword()
 		}
 		action, description = "auth.password_changed", "เปลี่ยนรหัสผ่านสำหรับเข้าสู่ระบบ"
@@ -114,7 +192,7 @@ func (s *PasswordService) Set(ctx context.Context, actor model.User, currentPass
 	if len(actor.PasswordHash) != 0 {
 		updated.TokenVersion++
 	}
-	updated.PasswordHash = hash
+	updated.PasswordHash, updated.PasswordExpiresAt = hash, nil
 	result, err := s.auth.issue(updated)
 	if err != nil {
 		return AuthResult{}, err

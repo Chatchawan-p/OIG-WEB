@@ -1450,6 +1450,13 @@
         return p ? `${p.day}/${p.month}/${p.year.slice(2)} ${p.hour}:${p.minute}` : '-';
     }
 
+    // Note on a temporary password an Owner issued: valid until its end time, then expired. Empty when none.
+    function temporaryPasswordNote(expiresAt, now = Date.now()) {
+        const end = new Date(expiresAt).getTime();
+        if (!expiresAt || isNaN(end)) return '';
+        return end > now ? `ใช้ได้ถึง ${formatShortDateTime(expiresAt)}` : `หมดอายุเมื่อ ${formatShortDateTime(expiresAt)}`;
+    }
+
     function loginDiscord() {
         if (isLocalFile) {
             showUnauthenticatedView(localFileLoginMessage);
@@ -1599,7 +1606,10 @@
         updatePasswordCounter();
         action.classList.toggle('hidden', !user.policeId || user.role === 'Guest');
         action.innerText = user.hasPassword ? 'เปลี่ยนรหัสผ่าน' : 'ตั้งรหัสผ่าน';
-        status.innerText = user.policeId ? `Police ID ${user.policeId} · ${user.hasPassword ? 'ตั้งรหัสผ่านแล้ว' : 'ยังไม่ได้ตั้งรหัสผ่าน'}`
+        const temporary = temporaryPasswordNote(user.passwordExpiresAt);
+        const passwordState = !user.hasPassword ? 'ยังไม่ได้ตั้งรหัสผ่าน'
+            : temporary ? `รหัสผ่านชั่วคราว ${temporary} · กรุณาเปลี่ยนเป็นรหัสผ่านของคุณเอง` : 'ตั้งรหัสผ่านแล้ว';
+        status.innerText = user.policeId ? `Police ID ${user.policeId} · ${passwordState}`
             : 'ให้ Owner ผูก Police ID กับบัญชีนี้ก่อนตั้งรหัสผ่าน';
     }
 
@@ -5513,7 +5523,7 @@
                             ? `<button type="button" class="user-role-chip" data-role="${escapeHtml(u.role)}" data-role-user="${escapeHtml(u.id)}" aria-label="ปรับยศ ${escapeHtml(u.name)} (ปัจจุบัน ${escapeHtml(u.role)})" title="คลิกเพื่อปรับยศ">${escapeHtml(u.role)}</button>`
                             : `<span class="user-role-chip" data-role="${escapeHtml(u.role)}"${u.role === 'Owner' ? ' title="ยศ Owner ถูกล็อก"' : ''}>${u.role === 'Owner' ? '<i class="fa-solid fa-lock text-[11px]" aria-hidden="true"></i><span class="sr-only">ยศถูกล็อก </span>' : ''}${escapeHtml(u.role)}</span>`}
                     </td>
-                    ${canManageAccount ? `<td data-label="Police ID" class="p-2.5 whitespace-nowrap"><button type="button" class="user-pid-chip${u.policeId ? '' : ' unbound'}" data-police-id-user="${escapeHtml(u.id)}" aria-label="ตั้งค่า Police ID ของ ${escapeHtml(u.name)}" title="คลิกเพื่อตั้งค่า Police ID">${escapeHtml(u.policeId || 'ผูก Police ID')}</button></td>` : ''}
+                    ${canManageAccount ? `<td data-label="Police ID" class="p-2.5 whitespace-nowrap"><button type="button" class="user-pid-chip${u.policeId ? '' : ' unbound'}" data-police-id-user="${escapeHtml(u.id)}" aria-label="ตั้งค่า Police ID ของ ${escapeHtml(u.name)}${u.temporaryPasswordExpiresAt ? ' (มีรหัสผ่านชั่วคราว)' : ''}" title="${u.temporaryPasswordExpiresAt ? `รหัสผ่านชั่วคราว ${escapeHtml(temporaryPasswordNote(u.temporaryPasswordExpiresAt))} · ` : ''}คลิกเพื่อตั้งค่า Police ID">${escapeHtml(u.policeId || 'ผูก Police ID')}${u.temporaryPasswordExpiresAt ? '<i class="fa-solid fa-key text-[10px]" aria-hidden="true"></i>' : ''}</button></td>` : ''}
                     ${canManageAccount ? `<td data-label="จัดการ" class="p-2.5 whitespace-nowrap text-right">${canCloseUser(u) ? `<button type="button" data-close-user="${escapeHtml(u.id)}" class="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50" aria-label="ปิดบัญชี ${escapeHtml(u.name)}" title="ปิดบัญชีนี้ (เก็บประวัติไว้)"><i class="fa-solid fa-user-slash mr-1" aria-hidden="true"></i>ปิดบัญชี</button>` : ''}</td>` : ''}
                 </tr>`).join('')
             : `<tr><td colspan="${canManageAccount ? 5 : 3}" class="p-4 text-center text-xs text-slate-400">ไม่พบข้อมูลผู้ใช้งาน</td></tr>`;
@@ -5558,7 +5568,7 @@
                 <p>ชื่อและประวัติการทำงานของบัญชียังอยู่ครบ ถ้าต้องการให้กลับมา เปิดบัญชีอีกครั้งได้จากรายการ “บัญชีที่ปิดแล้ว”</p>
             </div>`,
             confirmButtonText: 'ปิดบัญชี',
-            customClass: { popup: 'user-settings-dialog', confirmButton: 'user-settings-confirm', cancelButton: 'user-settings-cancel' },
+            customClass: { popup: 'user-settings-dialog', confirmButton: 'user-settings-confirm', denyButton: 'user-settings-deny', cancelButton: 'user-settings-cancel' },
             preConfirm: async () => {
                 try {
                     return await api(`/users/${encodeURIComponent(userId)}/deactivate`, { method: 'POST' });
@@ -5604,7 +5614,7 @@
 
     const userSettingsDialog = {
         buttonsStyling: false,
-        customClass: { popup: 'user-settings-dialog', confirmButton: 'user-settings-confirm', cancelButton: 'user-settings-cancel' },
+        customClass: { popup: 'user-settings-dialog', confirmButton: 'user-settings-confirm', denyButton: 'user-settings-deny', cancelButton: 'user-settings-cancel' },
         showCancelButton: true,
         showLoaderOnConfirm: true,
         allowOutsideClick: () => !Swal.isLoading(),
@@ -5735,11 +5745,17 @@
         const user = (OIG_CACHE.users || []).find(item => item.id === userId);
         if (!user || currentUser?.role !== 'Owner') return;
         const previous = user.policeId || '';
+        const canIssueTemporary = canIssueTemporaryPassword(user);
+        const temporaryNote = temporaryPasswordNote(user.temporaryPasswordExpiresAt);
         const result = await Swal.fire({
             ...userSettingsDialog,
             showLoaderOnConfirm: false,
             titleText: `Police ID ของ ${user.name}`,
-            html: `<p class="text-left text-sm text-slate-600">${escapeHtml(previous ? 'การแก้ไขหรือล้างเลขจะล้างรหัสผ่านและ Passkey และยกเลิกเซสชันเดิมของบัญชีนี้' : 'กรอกเลขเจ้าหน้าที่ของบัญชีนี้')}</p>`,
+            html: `<p class="text-left text-sm text-slate-600">${escapeHtml(previous ? 'การแก้ไขหรือล้างเลขจะล้างรหัสผ่านและ Passkey และยกเลิกเซสชันเดิมของบัญชีนี้' : 'กรอกเลขเจ้าหน้าที่ของบัญชีนี้')}</p>`
+                + (temporaryNote ? `<p class="mt-2 text-left text-sm font-bold text-amber-800"><i class="fa-solid fa-key mr-1" aria-hidden="true"></i>รหัสผ่านชั่วคราว ${escapeHtml(temporaryNote)}</p>` : '')
+                + (canIssueTemporary ? '<p class="mt-2 text-left text-xs text-slate-500">ปุ่ม "ออกรหัสผ่านชั่วคราว" สร้างรหัสสุ่มที่ใช้ได้ 7 วัน ให้ผู้ใช้เข้าสู่ระบบด้วย Police ID นี้แล้วเปลี่ยนรหัสผ่านเอง</p>' : ''),
+            showDenyButton: canIssueTemporary,
+            denyButtonText: 'ออกรหัสผ่านชั่วคราว',
             input: 'text',
             inputLabel: 'Police ID (ตัวเลข)',
             inputValue: previous,
@@ -5747,6 +5763,7 @@
             inputValidator: value => value.trim() && !/^[0-9]{1,64}$/.test(value.trim()) ? 'กรุณากรอก Police ID เป็นตัวเลข' : undefined,
             confirmButtonText: 'บันทึก Police ID'
         });
+        if (result.isDenied) return issueTemporaryPassword(user);
         if (!result.isConfirmed) return;
         const policeId = result.value.trim();
         if (policeId === previous) return;
@@ -5771,6 +5788,73 @@
         } catch (err) {
             toast.error('บันทึก Police ID ไม่สำเร็จ', err.status === 409 ? 'เลขนี้ถูกใช้แล้วหรือข้อมูลเพิ่งเปลี่ยน กรุณาโหลดรายการใหม่' : err.message);
         }
+    }
+
+    // Owners can issue a temporary password to another user who has a Police ID and can sign in (not Guest, not Owner).
+    const canIssueTemporaryPassword = u => currentUser?.role === 'Owner' && u.id !== currentUser.id
+        && !['Owner', 'Guest'].includes(u.role) && !!u.policeId && !isClosedUser(u);
+
+    async function issueTemporaryPassword(user) {
+        if (!canIssueTemporaryPassword(user)) return;
+        const confirmation = await Swal.fire({
+            ...userSettingsDialog,
+            icon: 'warning',
+            titleText: `ออกรหัสผ่านชั่วคราวให้ ${user.name}?`,
+            html: `<div class="space-y-2 text-left text-sm text-slate-600">
+                <p>ระบบจะสร้างรหัสผ่านสุ่มที่ใช้ได้ <strong>7 วัน</strong> และแสดงให้เห็นเพียงครั้งเดียว</p>
+                <p>รหัสผ่านเดิมของบัญชีนี้ (ถ้ามี) จะใช้ไม่ได้อีก และเซสชันที่เปิดอยู่จะถูกยกเลิก</p>
+            </div>`,
+            confirmButtonText: 'ออกรหัสผ่านชั่วคราว',
+            preConfirm: async () => {
+                try {
+                    return await api(`/users/${encodeURIComponent(user.id)}/temporary-password`, { method: 'POST' });
+                } catch (err) {
+                    Swal.showValidationMessage(err.status === 400 ? 'บัญชีนี้ต้องมี Police ID และไม่ใช่ Guest'
+                        : err.status === 409 ? 'ข้อมูลบัญชีเพิ่งเปลี่ยน กรุณาปิดแล้วโหลดรายการใหม่'
+                        : err.status === 403 ? 'ไม่สามารถออกรหัสผ่านชั่วคราวให้บัญชีนี้ได้'
+                        : 'ออกรหัสผ่านชั่วคราวไม่สำเร็จ กรุณาลองอีกครั้ง');
+                    return false;
+                }
+            }
+        });
+        if (!confirmation.isConfirmed) return;
+        const issued = confirmation.value;
+        invalidateCache('users');
+        invalidateCache('auditLogs');
+        loadRoles(true);
+        await Swal.fire({
+            ...userSettingsDialog,
+            icon: 'success',
+            titleText: 'รหัสผ่านชั่วคราว',
+            showCancelButton: false,
+            showLoaderOnConfirm: false,
+            allowOutsideClick: false,
+            html: `<div class="space-y-3 text-left text-sm text-navy">
+                <p>ส่งรหัสนี้ให้ <strong>${escapeHtml(user.name)}</strong> ทางช่องทางส่วนตัว รหัสจะไม่แสดงอีกหลังปิดหน้าต่างนี้</p>
+                <div class="flex items-center gap-2">
+                    <code id="temporary-password-value" class="flex-1 select-all rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-center font-mono text-lg font-bold tracking-wider">${escapeHtml(issued.password)}</code>
+                    <button type="button" id="temporary-password-copy" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold hover:bg-slate-100">คัดลอก</button>
+                </div>
+                <p>ใช้ได้ถึง <strong>${escapeHtml(formatThaiDateTime(issued.expiresAt))}</strong></p>
+                <ol class="list-decimal space-y-1 pl-5 text-slate-600">
+                    <li>เข้าสู่ระบบด้วย Police ID ${escapeHtml(user.policeId)} และรหัสนี้</li>
+                    <li>เปลี่ยนเป็นรหัสผ่านของตัวเองที่ ตั้งค่าระบบ → บัญชีของฉัน → รหัสผ่านสำหรับเข้าสู่ระบบ</li>
+                </ol>
+            </div>`,
+            confirmButtonText: 'ปิด',
+            didOpen: popup => {
+                const copy = popup.querySelector('#temporary-password-copy');
+                copy.onclick = async () => {
+                    try {
+                        await navigator.clipboard.writeText(issued.password);
+                        copy.textContent = 'คัดลอกแล้ว';
+                    } catch {
+                        // Clipboard access can be blocked; the password is selectable in the box above.
+                        copy.textContent = 'คัดลอกไม่ได้ ให้เลือกข้อความเอง';
+                    }
+                };
+            }
+        });
     }
 
     async function updateRole(userId) {

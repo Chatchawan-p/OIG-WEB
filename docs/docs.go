@@ -2870,6 +2870,89 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/users/{id}/temporary-password": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner only. Replaces the user's password with a random one that works for 7 days and ends the account's open sessions. The password is returned once and is never stored in readable form. The user signs in with Police ID and this password, then chooses their own password. The account needs a linked Police ID, must not be a Guest or an Owner, and cannot be the caller's own.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Issue a temporary password for a user",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Stable user ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Allowed frontend origin",
+                        "name": "Origin",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.TemporaryPassword"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "description": "Reports whether the API process is running.",
@@ -3074,6 +3157,10 @@ const docTemplate = `{
                 "name": {
                     "type": "string",
                     "example": "Inspector General"
+                },
+                "passwordExpiresAt": {
+                    "description": "PasswordExpiresAt is set while the password is a temporary one issued by an Owner; it stops working then.",
+                    "type": "string"
                 },
                 "passwordMinLength": {
                     "type": "integer",
@@ -3845,6 +3932,18 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.TemporaryPassword": {
+            "type": "object",
+            "properties": {
+                "expiresAt": {
+                    "type": "string"
+                },
+                "password": {
+                    "type": "string",
+                    "example": "Xk7mQ2pRt9Wz"
+                }
+            }
+        },
         "dto.UpdateMemberRequest": {
             "type": "object",
             "properties": {
@@ -4024,6 +4123,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "role": {
+                    "type": "string"
+                },
+                "temporaryPasswordExpiresAt": {
+                    "description": "TemporaryPasswordExpiresAt is shown to Owners while the account's password is a temporary one.",
                     "type": "string"
                 },
                 "updatedAt": {

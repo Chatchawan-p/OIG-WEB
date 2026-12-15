@@ -17,7 +17,7 @@ func (s *Store) FindUserByPoliceID(ctx context.Context, policeID string) (model.
 
 func (s *Store) SetUserPoliceID(ctx context.Context, user model.User, policeID string, audit model.AuditLog) error {
 	set := bson.M{"updated_at": audit.CreatedAt}
-	unset := bson.M{"passkey": "", "passkey_id_hash": "", "password_hash": ""}
+	unset := bson.M{"passkey": "", "passkey_id_hash": "", "password_hash": "", "password_expires_at": ""}
 	if policeID == "" {
 		unset["police_id"] = ""
 	} else {

@@ -142,7 +142,7 @@ func (s *Store) UpdateUserDiscordIDWithAudit(_ context.Context, userID, newDisco
 	user.PoliceID = ""
 	user.Passkey = nil
 	user.PasskeyIDHash = ""
-	user.PasswordHash = nil
+	user.PasswordHash, user.PasswordExpiresAt = nil, nil
 	user.UpdatedAt = now
 	user.TokenVersion++
 	s.Users[userID] = user
@@ -738,7 +738,7 @@ func (s *Store) DeactivateUserWithAudit(_ context.Context, expected model.User, 
 		return apperror.ErrConflict
 	}
 	user.DeactivatedAt = &now
-	user.PoliceID, user.Passkey, user.PasskeyIDHash, user.PasswordHash = "", nil, "", nil
+	user.PoliceID, user.Passkey, user.PasskeyIDHash, user.PasswordHash, user.PasswordExpiresAt = "", nil, "", nil, nil
 	user.TokenVersion++
 	user.UpdatedAt = now
 	s.Users[user.UserID] = user

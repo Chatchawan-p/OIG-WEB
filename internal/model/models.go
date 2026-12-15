@@ -34,18 +34,21 @@ const (
 )
 
 type User struct {
-	ID                 primitive.ObjectID `bson:"_id,omitempty"`
-	UserID             string             `bson:"user_id"`
-	DiscordID          string             `bson:"discord_id"`
-	PoliceID           string             `bson:"police_id,omitempty"`
-	Passkey            []byte             `bson:"passkey,omitempty"`
-	PasskeyIDHash      string             `bson:"passkey_id_hash,omitempty"`
-	PasswordHash       []byte             `bson:"password_hash,omitempty"`
-	DisplayName        string             `bson:"display_name"`
-	DisplayNameManaged bool               `bson:"display_name_managed,omitempty"`
-	AvatarURL          string             `bson:"avatar_url,omitempty"`
-	Role               Role               `bson:"role"`
-	TokenVersion       int64              `bson:"token_version"`
+	ID            primitive.ObjectID `bson:"_id,omitempty"`
+	UserID        string             `bson:"user_id"`
+	DiscordID     string             `bson:"discord_id"`
+	PoliceID      string             `bson:"police_id,omitempty"`
+	Passkey       []byte             `bson:"passkey,omitempty"`
+	PasskeyIDHash string             `bson:"passkey_id_hash,omitempty"`
+	PasswordHash  []byte             `bson:"password_hash,omitempty"`
+	// PasswordExpiresAt is set only while the password is a temporary one issued by an Owner: it stops working
+	// then. Choosing a new password clears it.
+	PasswordExpiresAt  *time.Time `bson:"password_expires_at,omitempty"`
+	DisplayName        string     `bson:"display_name"`
+	DisplayNameManaged bool       `bson:"display_name_managed,omitempty"`
+	AvatarURL          string     `bson:"avatar_url,omitempty"`
+	Role               Role       `bson:"role"`
+	TokenVersion       int64      `bson:"token_version"`
 	// DeactivatedAt is set when an Owner closed the account. A closed account keeps its Discord ID and name so
 	// audit history stays readable, but has no credentials, no Police ID and can neither sign in nor hold a session.
 	DeactivatedAt *time.Time `bson:"deactivated_at,omitempty"`

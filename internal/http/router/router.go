@@ -103,6 +103,7 @@ func registerAPI(engine *gin.Engine, cfg config.Config, dependencies Dependencie
 		passwords := handler.NewPasswordHandler(dependencies.Password, authHandler)
 		api.POST("/auth/password/login", passwords.RequireOrigin, passwords.Login)
 		protected.PATCH("/auth/password", passwords.RequireOrigin, passwords.Set)
+		protected.POST("/users/:id/temporary-password", passwords.RequireOrigin, passwords.IssueTemporary)
 	}
 	if dependencies.Passkey != nil {
 		passkeys := handler.NewPasskeyHandler(dependencies.Passkey, authHandler)

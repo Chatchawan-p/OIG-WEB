@@ -224,6 +224,18 @@ test('a Discord login that lost its session or was cancelled returns to sign-in 
     }
 });
 
+test('a temporary password is described as valid until its end time, then as expired', () => {
+    const context = loadApp(async () => ({ status: 401 }));
+    const notes = JSON.parse(runInContext(`JSON.stringify([
+        temporaryPasswordNote('2026-12-22T09:00:00Z', Date.parse('2026-12-15T09:00:00Z')),
+        temporaryPasswordNote('2026-12-22T09:00:00Z', Date.parse('2026-12-22T09:00:00Z')),
+        temporaryPasswordNote(undefined),
+        temporaryPasswordNote('not a date')
+    ])`, context));
+
+    assert.deepEqual(notes, ['ใช้ได้ถึง 22/12/26 16:00', 'หมดอายุเมื่อ 22/12/26 16:00', '', '']);
+});
+
 test('a file preview explains how to open OIG without attempting authentication', async () => {
     let requests = 0;
     const context = loadApp(() => { requests++; }, {

@@ -145,7 +145,7 @@ func (s *AdminService) ListUsers(ctx context.Context, actor model.User, page rep
 	users, total, err := s.users.ListUsers(ctx, page)
 	if actor.Role != model.RoleOwner {
 		for i := range users {
-			users[i].PoliceID = ""
+			users[i].PoliceID, users[i].PasswordExpiresAt = "", nil
 		}
 	}
 	return users, total, err
@@ -185,7 +185,7 @@ func (s *AdminService) UpdateUserRole(ctx context.Context, actor model.User, tar
 	}
 	updated, err := s.users.UpdateUserRoleWithAudit(ctx, targetID, role, now, audit)
 	if actor.Role != model.RoleOwner {
-		updated.PoliceID = ""
+		updated.PoliceID, updated.PasswordExpiresAt = "", nil
 	}
 	return updated, err
 }

@@ -38,7 +38,7 @@ func (s *Store) SetUserPoliceID(_ context.Context, expected model.User, policeID
 	user.PoliceID = policeID
 	user.Passkey = nil
 	user.PasskeyIDHash = ""
-	user.PasswordHash = nil
+	user.PasswordHash, user.PasswordExpiresAt = nil, nil
 	user.UpdatedAt = audit.CreatedAt
 	s.Users[user.UserID] = user
 	s.Audits = append(s.Audits, audit)
